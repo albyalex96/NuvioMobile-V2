@@ -38,6 +38,7 @@ import com.nuvio.app.features.cloud.TorboxCloudLibraryPosterUrl
 import com.nuvio.app.features.cloud.cloudLibraryDisplayArtworkUrl
 import com.nuvio.app.features.discord.DiscordRpcPlatform
 import com.nuvio.app.features.telegram.TelegramSourceResolver
+import com.nuvio.app.features.usenet.UsenetRepository
 import com.nuvio.app.isDesktop
 import com.nuvio.app.isIos
 import com.nuvio.app.isWeb
@@ -75,6 +76,7 @@ private const val AniSkipUrl = "https://aniskip.com"
 private const val AniSkipLogoLicenseUrl = "https://github.com/aniskip/aniskip-extension/blob/main/LICENSE"
 private const val OpenSubtitlesUrl = "https://www.opensubtitles.com"
 private const val SubDlUrl = "https://subdl.com"
+private const val UsenetEngineUrl = "https://github.com/NuvioMedia/nuvio-usenet-engine"
 private const val PlexUrl = "https://www.plex.tv"
 private const val SiloUrl = "https://siloserver.org"
 private const val DiscordUrl = "https://discord.com"
@@ -251,6 +253,18 @@ private fun LicensesAttributionsBody(
                         bodyRes = Res.string.settings_licenses_attributions_tdlib_body,
                         licenseRes = Res.string.settings_licenses_attributions_tdlib_license,
                         link = TdLibLicenseUrl,
+                    ),
+                    isTablet = isTablet,
+                )
+            }
+            if (UsenetRepository.isSupported) {
+                PlainStackDivider()
+                LicenseRow(
+                    item = LicenseItem(
+                        titleRes = Res.string.settings_licenses_attributions_usenet_title,
+                        bodyRes = Res.string.settings_licenses_attributions_usenet_body,
+                        licenseRes = Res.string.settings_licenses_attributions_usenet_license,
+                        link = UsenetEngineUrl,
                     ),
                     isTablet = isTablet,
                 )

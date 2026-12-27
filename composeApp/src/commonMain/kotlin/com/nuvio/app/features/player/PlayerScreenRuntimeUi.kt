@@ -36,11 +36,10 @@ import com.nuvio.app.features.p2p.formatP2pSpeed
 import com.nuvio.app.features.player.skip.internalSkipAction
 import com.nuvio.app.features.servers.ServerStreams
 import com.nuvio.app.features.streams.streamAddonInstanceId
+import com.nuvio.app.features.usenet.UsenetPlayback
 import com.nuvio.app.isIos
 import kotlin.math.ceil
 import kotlinx.coroutines.launch
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.runtime.getValue
 import com.nuvio.app.features.livetv.LiveTvPlayerGuideSheet
 import androidx.compose.ui.input.key.Key
 import com.nuvio.app.features.livetv.LiveTvRepository
@@ -210,6 +209,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi() {
                     if (!active.value || !updatePlaybackSnapshot(snapshot, playbackKey)) return@onSnapshot
                     refreshAudioTracksIfChanged()
                     if (!snapshot.isLoading) initialLoadCompleted = true
+                    if (snapshot.isPlaying && !snapshot.isLoading) UsenetPlayback.onFirstFrame(activeSourceUrl)
                     if (snapshot.isEnded) {
                         shouldPlay = false
                         controlsVisible = !playerControlsLocked
@@ -221,6 +221,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi() {
                     // credential refresh and the reuse cache only react to local playback errors.
                     val castError = castSessionId != null
                     if (message != null && !castError && tryRefreshCredentialedSourceAfterError(message)) {
+                        return@onError
+                    }
+                    if (message != null && !castError && tryNextUsenetReleaseAfterError(message)) {
                         return@onError
                     }
                     errorMessage = message
@@ -751,6 +754,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
             if (vid != null) {
                 PlayerStreamsRepository.loadSources(
                     type = contentType ?: parentMetaType,
+                    parentMetaId = parentMetaId,
                     videoId = vid,
                     season = activeSeasonNumber,
                     episode = activeEpisodeNumber,
@@ -785,6 +789,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         onEpisodeStreamsRequested = { episode ->
             PlayerStreamsRepository.loadEpisodeStreams(
                 type = contentType ?: parentMetaType,
+                parentMetaId = parentMetaId,
                 videoId = episode.id,
                 season = episode.season,
                 episode = episode.episode,
@@ -802,6 +807,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
             if (episode != null) {
                 PlayerStreamsRepository.loadEpisodeStreams(
                     type = contentType ?: parentMetaType,
+                    parentMetaId = parentMetaId,
                     videoId = episode.id,
                     season = episode.season,
                     episode = episode.episode,

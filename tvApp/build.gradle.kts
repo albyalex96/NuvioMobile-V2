@@ -61,12 +61,22 @@ android {
         jniLibs.directories.add("../composeApp/src/full/jniLibs")
     }
 
+    // The Usenet engine executable, downloaded and verified by native/usenet/android.gradle.kts,
+    // and its license notices.
+    sourceSets.getByName("main") {
+        jniLibs.directories.add("build/generated/usenet/jniLibs")
+        assets.directories.add("../native/usenet/licenses")
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
         jniLibs {
+            // Also extracts the Usenet engine to nativeLibraryDir, where it can be executed.
             useLegacyPackaging = true
+            // Packaged exactly as published, so its checksum stays verifiable.
+            keepDebugSymbols += "**/libnuvio_usenet.so"
             pickFirsts += listOf(
                 "lib/*/libc++_shared.so",
                 "lib/*/libavcodec.so",
@@ -171,3 +181,7 @@ dependencies {
     coreLibraryDesugaring(libs.desugar.jdk.libs)
     debugImplementation(libs.compose.uiTooling)
 }
+
+extra["usenetSdkDirectory"] = androidComponents.sdkComponents.sdkDirectory.get().asFile.absolutePath
+extra["usenetNdkVersion"] = android.ndkVersion
+apply(from = rootProject.file("native/usenet/android.gradle.kts"))

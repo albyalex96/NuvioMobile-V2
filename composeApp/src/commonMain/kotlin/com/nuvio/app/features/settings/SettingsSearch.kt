@@ -96,6 +96,7 @@ import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.p2p.P2pSettingsRepository
 import com.nuvio.app.isDesktop
+import com.nuvio.app.features.usenet.UsenetRepository
 import com.nuvio.app.isIos
 import com.nuvio.app.features.player.audioEnhancementSupported
 import com.nuvio.app.isWeb
@@ -2353,6 +2354,16 @@ private fun addAdditionalSearchEntries(
     }
 
     val subDlPage = stringResource(Res.string.compose_settings_page_subdl)
+    if (UsenetRepository.isSupported) {
+        addPage(
+            SettingsPage.Usenet,
+            "usenet",
+            stringResource(Res.string.compose_settings_page_usenet),
+            stringResource(Res.string.settings_integrations_usenet_description),
+            generalCategory,
+            Icons.Rounded.Dns,
+        )
+    }
     addPage(SettingsPage.SubDl, "subdl", subDlPage, stringResource(Res.string.settings_integrations_subdl_description), generalCategory, Icons.Rounded.Subtitles)
     val subDlSearchSection = stringResource(Res.string.subdl_section_search)
     listOf(

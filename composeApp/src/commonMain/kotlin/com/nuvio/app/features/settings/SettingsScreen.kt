@@ -961,6 +961,19 @@ private fun MobileSettingsScreen(
                     SettingsPage.IntroDb -> introDbSettingsContent(isTablet = false)
                     SettingsPage.OpenSubtitles -> openSubtitlesSettingsContent(isTablet = false)
                     SettingsPage.SubDl -> subDlSettingsContent(isTablet = false)
+                    SettingsPage.Usenet -> usenetSettingsContent(
+                        isTablet = false,
+                        onSortingClick = { onPageChange(SettingsPage.UsenetSorting) },
+                        onFiltersClick = { onPageChange(SettingsPage.UsenetFilters) },
+                        onSortPriorityClick = { onPageChange(SettingsPage.UsenetSortPriority) },
+                        onDiagnosticsClick = { onPageChange(SettingsPage.UsenetDiagnostics) },
+                        onStatsClick = { onPageChange(SettingsPage.UsenetStats) },
+                    )
+                    SettingsPage.UsenetSorting -> usenetSortingContent(isTablet = false)
+                    SettingsPage.UsenetFilters -> usenetFiltersContent(isTablet = false)
+                    SettingsPage.UsenetSortPriority -> usenetSortPriorityContent(isTablet = false)
+                    SettingsPage.UsenetDiagnostics -> usenetDiagnosticsContent(isTablet = false)
+                    SettingsPage.UsenetStats -> usenetStatsContent(isTablet = false)
                     SettingsPage.MyAnimeList -> myAnimeListSettingsContent(isTablet = false)
                     SettingsPage.SkipDb -> skipDbSettingsContent(isTablet = false)
                     SettingsPage.AniSkip -> aniSkipSettingsContent(isTablet = false)
@@ -1517,6 +1530,19 @@ private fun TabletSettingsScreen(
                         SettingsPage.IntroDb -> introDbSettingsContent(isTablet = true)
                         SettingsPage.OpenSubtitles -> openSubtitlesSettingsContent(isTablet = true)
                         SettingsPage.SubDl -> subDlSettingsContent(isTablet = true)
+                        SettingsPage.Usenet -> usenetSettingsContent(
+                            isTablet = true,
+                            onSortingClick = { openInlinePage(SettingsPage.UsenetSorting) },
+                            onFiltersClick = { openInlinePage(SettingsPage.UsenetFilters) },
+                            onSortPriorityClick = { openInlinePage(SettingsPage.UsenetSortPriority) },
+                            onDiagnosticsClick = { openInlinePage(SettingsPage.UsenetDiagnostics) },
+                            onStatsClick = { openInlinePage(SettingsPage.UsenetStats) },
+                        )
+                        SettingsPage.UsenetSorting -> usenetSortingContent(isTablet = true)
+                        SettingsPage.UsenetFilters -> usenetFiltersContent(isTablet = true)
+                        SettingsPage.UsenetSortPriority -> usenetSortPriorityContent(isTablet = true)
+                        SettingsPage.UsenetDiagnostics -> usenetDiagnosticsContent(isTablet = true)
+                        SettingsPage.UsenetStats -> usenetStatsContent(isTablet = true)
                         SettingsPage.MyAnimeList -> myAnimeListSettingsContent(isTablet = true)
                         SettingsPage.SkipDb -> skipDbSettingsContent(isTablet = true)
                         SettingsPage.AniSkip -> aniSkipSettingsContent(isTablet = true)

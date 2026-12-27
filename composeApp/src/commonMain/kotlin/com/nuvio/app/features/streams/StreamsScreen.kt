@@ -1059,7 +1059,7 @@ private fun LazyListScope.streamSection(
     if (showHeader) {
         item(key = "header_$sectionKey") {
             StreamSectionHeader(
-                addonName = group.addonName,
+                addonName = group.displayName ?: group.addonName,
                 isLoading = group.isLoading,
                 fetchingText = fetchingText,
                 isCloudStream = CloudStreamStreams.isCloudStreamSourceId(group.addonId),

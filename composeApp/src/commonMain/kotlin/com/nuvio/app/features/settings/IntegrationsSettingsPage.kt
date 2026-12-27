@@ -8,7 +8,10 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.LiveTv
 import com.nuvio.app.features.discord.DiscordRpcPlatform
 import com.nuvio.app.features.servers.ServerProviders
+import com.nuvio.app.features.usenet.UsenetRepository
 import com.nuvio.app.tv.TvAppRuntime
+import nuvio.composeapp.generated.resources.compose_settings_page_usenet
+import nuvio.composeapp.generated.resources.settings_integrations_usenet_description
 import nuvio.composeapp.generated.resources.compose_settings_page_media_servers
 import nuvio.composeapp.generated.resources.compose_settings_page_ai_assistant
 import nuvio.composeapp.generated.resources.compose_settings_page_anilist
@@ -231,6 +234,16 @@ internal fun LazyListScope.integrationsContent(
                     isTablet = isTablet,
                     onClick = { onPageClick(SettingsPage.Debrid) },
                 )
+                if (UsenetRepository.isSupported) {
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsNavigationRow(
+                        title = stringResource(Res.string.compose_settings_page_usenet),
+                        description = stringResource(Res.string.settings_integrations_usenet_description),
+                        icon = Icons.Rounded.Dns,
+                        isTablet = isTablet,
+                        onClick = { onPageClick(SettingsPage.Usenet) },
+                    )
+                }
                 SettingsGroupDivider(isTablet = isTablet)
                 // The assistant chat is not available on TV: the row stays visible but cannot be opened.
                 val aiAssistantAvailable = !TvAppRuntime.isTvApp

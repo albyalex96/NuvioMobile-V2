@@ -8,6 +8,12 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.ui.graphics.vector.ImageVector
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.compose_settings_page_usenet
+import nuvio.composeapp.generated.resources.compose_settings_page_usenet_diagnostics
+import nuvio.composeapp.generated.resources.compose_settings_page_usenet_sorting
+import nuvio.composeapp.generated.resources.compose_settings_page_usenet_stats
+import nuvio.composeapp.generated.resources.usenet_filters
+import nuvio.composeapp.generated.resources.usenet_sort_priority
 import nuvio.composeapp.generated.resources.tv_layout_settings_title
 import nuvio.composeapp.generated.resources.tv_logs_title
 import nuvio.composeapp.generated.resources.settings_sports_title
@@ -307,6 +313,36 @@ internal enum class SettingsPage(
         titleRes = Res.string.compose_settings_page_subdl,
         category = SettingsCategory.General,
         parentPage = Integrations,
+    ),
+    Usenet(
+        titleRes = Res.string.compose_settings_page_usenet,
+        category = SettingsCategory.General,
+        parentPage = Integrations,
+    ),
+    UsenetSorting(
+        titleRes = Res.string.compose_settings_page_usenet_sorting,
+        category = SettingsCategory.General,
+        parentPage = Usenet,
+    ),
+    UsenetFilters(
+        titleRes = Res.string.usenet_filters,
+        category = SettingsCategory.General,
+        parentPage = Usenet,
+    ),
+    UsenetSortPriority(
+        titleRes = Res.string.usenet_sort_priority,
+        category = SettingsCategory.General,
+        parentPage = Usenet,
+    ),
+    UsenetDiagnostics(
+        titleRes = Res.string.compose_settings_page_usenet_diagnostics,
+        category = SettingsCategory.General,
+        parentPage = Usenet,
+    ),
+    UsenetStats(
+        titleRes = Res.string.compose_settings_page_usenet_stats,
+        category = SettingsCategory.General,
+        parentPage = Usenet,
     ),
     AiAssistant(
         titleRes = Res.string.compose_settings_page_ai_assistant,

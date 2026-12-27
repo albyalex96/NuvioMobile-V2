@@ -18,6 +18,9 @@ import com.nuvio.app.features.plugins.PluginsUiState
 import com.nuvio.app.features.servers.ServerStreams
 import com.nuvio.app.features.telegram.TelegramSourceResolver
 import com.nuvio.app.features.telegram.TelegramStreams
+import com.nuvio.app.features.usenet.BUILT_IN_USENET_GROUP_ID
+import com.nuvio.app.features.usenet.UsenetPlayback
+import com.nuvio.app.features.usenet.UsenetStreamSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,6 +30,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
@@ -40,6 +44,18 @@ object StreamsRepository {
 
     private var activeJob: Job? = null
     private var activeRequestKey: String? = null
+
+    init {
+        // A release that just failed for good, or played, is relabelled and moved in the list on screen.
+        scope.launch {
+            UsenetPlayback.outcomeChanges.drop(1).collect {
+                _uiState.update { current ->
+                    val groups = UsenetPlayback.arrangeOutcomes(current.groups)
+                    if (groups === current.groups) current else current.copy(groups = groups)
+                }
+            }
+        }
+    }
 
     fun requestToken(
         type: String,
@@ -198,8 +214,10 @@ object StreamsRepository {
             repositories = pluginUiState.repositories,
             groupByRepository = pluginUiState.groupStreamsByRepository,
         )
+        // Built-in sources are searched on play, so a title can play even with no addon installed.
+        val usenetSource = if (isNativeServerRequest) null else UsenetStreamSource.create(type, videoId, season, episode, parentMetaId)
 
-        if (installedAddons.isEmpty() && pluginProviderGroups.isEmpty() && serverSources.isEmpty() && cloudStreamSources.isEmpty() && telegramSources.isEmpty()) {
+        if (installedAddons.isEmpty() && pluginProviderGroups.isEmpty() && serverSources.isEmpty() && cloudStreamSources.isEmpty() && telegramSources.isEmpty() && usenetSource == null) {
             _uiState.value = StreamsUiState(
                 requestToken = requestToken,
                 isAnyLoading = false,
@@ -218,12 +236,13 @@ object StreamsRepository {
                     addonName = addon.displayTitle.ifBlank { manifest.name },
                     addonId = addon.streamAddonInstanceId(manifest.id),
                     manifest = manifest,
+                    manifestUrl = addon.manifestUrl,
                 )
             }
 
         log.d { "Found ${streamAddons.size} addons and ${cloudStreamSources.size} CloudStream groups for stream type=$type id=$videoId" }
 
-        if (streamAddons.isEmpty() && pluginProviderGroups.isEmpty() && serverSources.isEmpty() && cloudStreamSources.isEmpty() && telegramSources.isEmpty()) {
+        if (streamAddons.isEmpty() && pluginProviderGroups.isEmpty() && serverSources.isEmpty() && cloudStreamSources.isEmpty() && telegramSources.isEmpty() && usenetSource == null) {
             _uiState.value = StreamsUiState(
                 requestToken = requestToken,
                 isAnyLoading = false,
@@ -234,7 +253,8 @@ object StreamsRepository {
         }
 
         // Initialise loading placeholders
-        val installedAddonOrder = streamAddons.map { it.addonName }
+        // Built-in Usenet is listed after the addons and counts as one for auto-play.
+        val installedAddonOrder = streamAddons.map { it.addonName } + listOfNotNull(usenetSource?.addonName)
         val initialGroups = StreamAutoPlaySelector.orderAddonStreams(streamAddons.map { addon ->
             AddonStreamGroup(
                 addonName = addon.addonName,
@@ -251,7 +271,8 @@ object StreamsRepository {
                 pendingProviderKeys = providerGroup.scrapers.mapTo(LinkedHashSet()) { pluginProviderKey(it.id) },
             )
         } + serverSources.map { it.loadingGroup() } + cloudStreamSources.map { it.loadingGroup() } +
-            telegramSources.map { it.loadingGroup() },
+            telegramSources.map { it.loadingGroup() } +
+            listOfNotNull(usenetSource?.loadingGroup()),
             installedAddonOrder, preferredGroupIds)
         val isInitiallyLoading = initialGroups.any { it.isLoading }
         _uiState.value = StreamsUiState(
@@ -274,11 +295,12 @@ object StreamsRepository {
             val totalTasks = streamAddons.size +
                 pluginProviderGroups.sumOf { it.scrapers.size } +
                 serverSources.size +
-                cloudStreamSources.size
+                cloudStreamSources.size + (if (usenetSource != null) 1 else 0)
 
             val installedAddonNames = installedAddonOrder.toSet()
             val installedAddonIds = streamAddons.map { it.addonId }.toSet()
             val debridAvailabilityJobs = mutableListOf<Job>()
+            val autoPlayAddonIds = installedAddonIds + listOfNotNull(usenetSource?.addonId)
             var autoSelectTriggered = false
             var timeoutElapsed = false
             fun evaluateProviderPriority(): StreamProviderPriorityEvaluation =
@@ -392,7 +414,7 @@ object StreamsRepository {
                 if (
                     _uiState.value.groups.areAutoPlaySourcesLoaded(
                         source = playerSettings.streamAutoPlaySource,
-                        installedAddonIds = installedAddonIds,
+                        installedAddonIds = autoPlayAddonIds,
                     )
                 ) {
                     settleAutoPlay(evaluateAutoPlay())
@@ -406,10 +428,12 @@ object StreamsRepository {
             }
 
             fun presentStreamGroup(group: AddonStreamGroup): AddonStreamGroup {
+                // Results held from earlier predate releases tried since: label and arrange them again.
+                val arrangedGroup = UsenetPlayback.arrangeOutcomes(group)
                 val badgeGroup = StreamBadgePresentation.apply(
-                    groups = listOf(group),
+                    groups = listOf(arrangedGroup),
                     rules = streamBadgeRules,
-                ).firstOrNull() ?: group
+                ).firstOrNull() ?: arrangedGroup
                 return DebridStreamPresentation.apply(
                     groups = listOf(badgeGroup),
                     settings = debridSettings,
@@ -574,6 +598,11 @@ object StreamsRepository {
                 }
             }
 
+            usenetSource?.let { source ->
+                // Each update replaces the group, which stays loading until every indexer answered.
+                launch { source.search().collect { group -> completions.send(StreamLoadCompletion.Addon(group)) } }
+            }
+
             serverSources.forEach { source ->
                 launch { publishCompletion(StreamLoadCompletion.Addon(source.load())) }
             }
@@ -630,8 +659,14 @@ object StreamsRepository {
                 }
             }
 
-            repeat(totalTasks) {
-                when (val completion = completions.receive()) {
+            var remainingTasks = totalTasks
+            while (remainingTasks > 0) {
+                val completion = completions.receive()
+                // Built-in Usenet reports several times: only its last report ends its search.
+                val isPartialUsenet = completion is StreamLoadCompletion.Addon &&
+                    completion.group.addonId == BUILT_IN_USENET_GROUP_ID && completion.group.isLoading
+                if (!isPartialUsenet) remainingTasks -= 1
+                when (completion) {
                     is StreamLoadCompletion.Addon -> {
                         val result = completion.group
                         publishAddonGroupAfterCacheCheck(result)
