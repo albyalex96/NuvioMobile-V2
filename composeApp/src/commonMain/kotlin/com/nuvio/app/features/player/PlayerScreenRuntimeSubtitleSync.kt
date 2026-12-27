@@ -6,7 +6,9 @@ import com.nuvio.app.features.autosync.AutoSyncPreferencesRepository
 
 /** Whether the sync panel has something to offer for the selected add-on subtitle. */
 internal fun PlayerScreenRuntime.canOpenSubtitleSyncPanel(): Boolean {
-    if (playerController !is AutoSyncPlayerController || selectedAddonSubtitle == null) return false
+    val subtitle = selectedAddonSubtitle ?: return false
+    // OpenSubtitles and SubDL files play from a local copy, so their status is not tracked by this URL.
+    if (playerController !is AutoSyncPlayerController || isIntegrationSubtitlePlaceholderUrl(subtitle.url)) return false
     AutoSyncPreferencesRepository.ensureLoaded()
     return AutoSyncPreferencesRepository.preferredSubtitleAutoSyncOnStart.value
 }

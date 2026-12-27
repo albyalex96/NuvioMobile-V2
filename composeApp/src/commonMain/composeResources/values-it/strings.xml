@@ -2977,4 +2977,5 @@
     <string name="settings_licenses_attributions_plex_body">Nuvio si connette ai server Plex che aggiungi per sfogliare e riprodurre la tua libreria. Plex è un marchio di Plex, Inc. Nuvio non è affiliato a Plex né approvato da Plex.</string>
     <string name="settings_licenses_attributions_silo_title">Silo</string>
     <string name="settings_licenses_attributions_silo_body">Nuvio si connette ai server Silo che aggiungi per sfogliare e riprodurre la tua libreria. Silo è un marchio di Silo Media L.L.C. Nuvio non è affiliato a Silo né approvato da Silo.</string>
+    <string name="auth_notice_signed_out">Sei stato disconnesso da Nuvio. Accedi di nuovo.</string>
 </resources>
