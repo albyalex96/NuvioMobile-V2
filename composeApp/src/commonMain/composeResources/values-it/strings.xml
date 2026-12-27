@@ -2958,4 +2958,11 @@
   <string name="live_tv_recording_converting">Conversione in MP4/MKV… %1$d%</string>
   <string name="live_tv_recordings_convert_title">Converti in MP4/MKV</string>
   <string name="live_tv_recordings_convert_description">Al termine la registrazione viene convertita senza ricodifica in MP4 (MKV se i codec lo richiedono), come i download, e il .ts viene eliminato. Se la conversione non riesce, resta il file .ts.</string>
+    <string name="library_filter_genre">Genere</string>
+    <string name="library_filter_watched">Visti</string>
+    <string name="library_filter_year">Anno</string>
+    <string name="library_type_all">Tutti</string>
+    <string name="library_watched_filter_all">Tutti</string>
+    <string name="library_watched_filter_watched">Visti</string>
+    <string name="library_watched_filter_unwatched">Non visti</string>
 </resources>
