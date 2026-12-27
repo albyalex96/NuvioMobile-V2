@@ -16,11 +16,13 @@ import android.media.VolumeProvider
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Bundle
 import android.os.IBinder
 import android.os.SystemClock
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import co.touchlab.kermit.Logger
+import com.nuvio.app.core.format.formatEpisodeCodeWithSelectedFormat
 import com.nuvio.app.R
 import com.nuvio.app.core.network.nuvioSharedOkHttpClient
 import java.io.ByteArrayOutputStream
@@ -123,7 +125,13 @@ class PhoneTvRemoteService : Service() {
         }
         // The foreground notification must be posted right away, before the first TV state.
         if (!foreground) render(latest.takeIf { it.pairedTv != null } ?: client.state.value)
-        when (intent?.action) {
+        handleAction(intent?.action)
+        return START_NOT_STICKY
+    }
+
+    /** Button of the notification, or of the system media controls. */
+    private fun handleAction(action: String?) {
+        when (action) {
             ACTION_PLAY_PAUSE -> command(TvRemoteCommandType.TogglePlayback)
             ACTION_REWIND -> latest.playback?.let { command(TvRemoteCommandType.SeekStep, forward = false) }
             ACTION_FORWARD -> latest.playback?.let { command(TvRemoteCommandType.SeekStep, forward = true) }
@@ -136,7 +144,6 @@ class PhoneTvRemoteService : Service() {
                 stopNow()
             }
         }
-        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
@@ -218,6 +225,7 @@ class PhoneTvRemoteService : Service() {
         session.setPlaybackState(
             PlaybackState.Builder()
                 .setActions(actions)
+                .apply { customActions(playback).forEach(::addCustomAction) }
                 .setState(
                     stateCode,
                     playback.positionMs.coerceAtLeast(0L),
@@ -226,6 +234,25 @@ class PhoneTvRemoteService : Service() {
                 )
                 .build(),
         )
+    }
+
+    /**
+     * Android 13 and later draw the media controls from the session and ignore the buttons of the
+     * notification: without these, only play/pause and next would be shown there.
+     */
+    private fun customActions(playback: TvRemotePlayback): List<PlaybackState.CustomAction> = buildList {
+        fun add(action: String, title: String, icon: Int) {
+            add(PlaybackState.CustomAction.Builder(action, title, icon).build())
+        }
+        if (playback.canSeek && !playback.isLive) {
+            val seek = playback.seekIntervalSeconds.coerceAtLeast(1)
+            add(ACTION_REWIND, text(Res.string.tv_remote_seek_back, seek), android.R.drawable.ic_media_rew)
+            add(ACTION_FORWARD, text(Res.string.tv_remote_seek_forward, seek), android.R.drawable.ic_media_ff)
+        }
+        if (playback.skipSegmentType != null) {
+            add(ACTION_SKIP, skipLabel(playback.skipSegmentType, playback.skipToPostCredits), android.R.drawable.ic_media_next)
+        }
+        add(ACTION_STOP, text(Res.string.tv_remote_notification_stop), android.R.drawable.ic_menu_close_clear_cancel)
     }
 
     /** The phone volume keys change the TV volume while the session is active. */
@@ -363,7 +390,11 @@ class PhoneTvRemoteService : Service() {
     private fun subtitle(playback: TvRemotePlayback): String? {
         val season = playback.seasonNumber
         val episode = playback.episodeNumber
-        val code = if (season != null && episode != null) text(Res.string.tv_remote_episode_label, season, episode) else null
+        val code = if (season != null && episode != null) {
+            formatEpisodeCodeWithSelectedFormat(season, episode) ?: text(Res.string.tv_remote_episode_label, season, episode)
+        } else {
+            null
+        }
         return listOfNotNull(code, playback.episodeTitle?.takeIf(String::isNotBlank))
             .joinToString(" · ")
             .ifBlank { null }
@@ -460,6 +491,7 @@ class PhoneTvRemoteService : Service() {
         override fun onSeekTo(pos: Long) = command(TvRemoteCommandType.SeekTo, position = pos.coerceAtLeast(0L))
         override fun onFastForward() = command(TvRemoteCommandType.SeekStep, forward = true)
         override fun onRewind() = command(TvRemoteCommandType.SeekStep, forward = false)
+        override fun onCustomAction(action: String, extras: Bundle?) = handleAction(action)
         override fun onSkipToNext() {
             if (latest.playback?.skipSegmentType != null) {
                 command(TvRemoteCommandType.SkipSegment)

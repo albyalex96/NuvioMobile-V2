@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.nuvio.app.core.format.formatEpisodeCodeWithSelectedFormat
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.player.SeekIntervalIcon
@@ -90,6 +91,7 @@ import nuvio.composeapp.generated.resources.tv_remote_episode_label
 import nuvio.composeapp.generated.resources.tv_remote_live
 import nuvio.composeapp.generated.resources.tv_remote_mute
 import nuvio.composeapp.generated.resources.tv_remote_next_episode
+import nuvio.composeapp.generated.resources.tv_remote_next_episode_code_label
 import nuvio.composeapp.generated.resources.tv_remote_next_episode_label
 import nuvio.composeapp.generated.resources.tv_remote_next_episode_searching
 import nuvio.composeapp.generated.resources.tv_remote_nothing_playing
@@ -290,11 +292,7 @@ fun TvRemoteControlSheet(client: PhoneTvRemoteClient, onDismiss: () -> Unit) {
                         ActionChip(
                             icon = Icons.Rounded.SkipNext,
                             text = if (nextEpisode.available) {
-                                stringResource(
-                                    Res.string.tv_remote_next_episode_label,
-                                    nextEpisode.seasonNumber,
-                                    nextEpisode.episodeNumber,
-                                )
+                                nextEpisodeLabel(nextEpisode.seasonNumber, nextEpisode.episodeNumber)
                             } else {
                                 stringResource(Res.string.tv_remote_next_episode_searching)
                             },
@@ -646,8 +644,16 @@ private fun Artwork(playback: TvRemotePlayback, modifier: Modifier) {
 private fun episodeLabel(playback: TvRemotePlayback): String? {
     val season = playback.seasonNumber ?: return null
     val episode = playback.episodeNumber ?: return null
-    return stringResource(Res.string.tv_remote_episode_label, season, episode)
+    return formatEpisodeCodeWithSelectedFormat(season, episode)
+        ?: stringResource(Res.string.tv_remote_episode_label, season, episode)
 }
+
+/** "Next: ..." with the episode code in the format chosen by the user. */
+@Composable
+private fun nextEpisodeLabel(season: Int, episode: Int): String =
+    formatEpisodeCodeWithSelectedFormat(season, episode)
+        ?.let { code -> stringResource(Res.string.tv_remote_next_episode_code_label, code) }
+        ?: stringResource(Res.string.tv_remote_next_episode_label, season, episode)
 
 @Composable
 private fun skipLabel(type: String?, skipsToPostCredits: Boolean): String =
