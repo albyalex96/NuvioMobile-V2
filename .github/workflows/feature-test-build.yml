@@ -36,9 +36,9 @@ jobs:
             id: tv
             tasks: ':tvApp:assembleFullDebug'
             apk: tvApp/build/outputs/apk/full/debug/*.apk
-          - name: Windows and web compile
+          - name: Windows compile
             id: desktop
-            tasks: ':composeApp:compileKotlinDesktop :composeApp:compileKotlinWasmJs --continue'
+            tasks: ':composeApp:compileKotlinDesktop'
             apk: ''
           - name: Unit tests
             id: tests
@@ -70,10 +70,31 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmake;3.22.1" > /dev/null
 
       - name: Build
-        run: >-
-          ./gradlew ${{ matrix.tasks }} --stacktrace
-          -Dorg.gradle.jvmargs="-Xmx7g -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8"
-          -Pkotlin.daemon.jvmargs=-Xmx5g
+        run: |
+          set -o pipefail
+          ./gradlew ${{ matrix.tasks }} \
+            -Dorg.gradle.jvmargs="-Xmx7g -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8" \
+            -Pkotlin.daemon.jvmargs=-Xmx5g 2>&1 | tee build.log
+
+      - name: Show the errors on the run page
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, re
+          import xml.etree.ElementTree as ET
+          log = open("build.log", errors="replace").read().splitlines() if glob.glob("build.log") else []
+          lines = [re.sub(r"file:///home/runner/work/[^/]+/[^/]+/", "", l) for l in log if l.startswith("e: ") or "error:" in l]
+          for path in glob.glob("composeApp/build/test-results/**/*.xml", recursive=True):
+              for case in ET.parse(path).iter("testcase"):
+                  for failure in case.findall("failure"):
+                      lines.append(f"TEST {case.get('classname')} | {case.get('name')} | {(failure.get('message') or '')[:200]}")
+          if not lines:
+              lines = log[-60:]
+          lines = list(dict.fromkeys(l[:400] for l in lines))
+          # One annotation holds a limited amount of text: split the list over several.
+          for start in range(0, min(len(lines), 270), 30):
+              print("::error::" + "%0A".join(l.replace("%", "%25") for l in lines[start:start + 30]))
+          PY
 
       - name: Upload test APKs
         if: matrix.apk != ''

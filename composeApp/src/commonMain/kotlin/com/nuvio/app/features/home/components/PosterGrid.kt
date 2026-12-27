@@ -29,6 +29,7 @@ import com.nuvio.app.core.format.formatReleaseDateForDisplay
 import com.nuvio.app.core.ui.DefaultPosterCardWidthDp
 import com.nuvio.app.core.ui.NuvioCardDepthSurface
 import com.nuvio.app.core.ui.NuvioPosterWatchedOverlay
+import com.nuvio.app.features.library.LocalLibraryMembershipLookup
 import com.nuvio.app.core.ui.SkeletonPoster
 import com.nuvio.app.core.ui.landscapePosterWidth
 import com.nuvio.app.core.ui.nuvioCardDepth
@@ -203,7 +204,10 @@ private fun PosterGridTile(
                     contentScale = ContentScale.Crop,
                 )
             }
-            NuvioPosterWatchedOverlay(isWatched = isWatched)
+            NuvioPosterWatchedOverlay(
+                isWatched = isWatched,
+                isInLibrary = LocalLibraryMembershipLookup.current.contains(item.id, item.type),
+            )
         }
         if (!hideLabels) {
             Text(

@@ -50,6 +50,7 @@ private data class StoredPosterCardStylePreferences(
     val hoverPreviewTrailerSoundEnabled: Boolean = false,
     /** Preset width per device class (phone, tablet, TV, desktop), synced with the profile. */
     val widthsByDevice: Map<String, Int> = emptyMap(),
+    val showLibraryBadge: Boolean = true,
 )
 
 data class PosterCardStyleUiState(
@@ -70,6 +71,7 @@ data class PosterCardStyleUiState(
     val presetWidthDp: Int = DefaultPosterCardWidthDp,
     val device: SubtitleSizeFormFactor = SubtitleSizeFormFactor.Mobile,
     val widthsByDevice: Map<SubtitleSizeFormFactor, Int> = emptyMap(),
+    val showLibraryBadge: Boolean = true,
 )
 
 object PosterCardStyleRepository {
@@ -159,6 +161,8 @@ object PosterCardStyleRepository {
         persist()
     }
 
+    fun setShowLibraryBadge(enabled: Boolean) = update { it.copy(showLibraryBadge = enabled) }
+
     fun setHoverScaleEnabled(enabled: Boolean) = update { it.copy(hoverScaleEnabled = enabled) }
 
     fun setAnimatedArtworkMode(mode: AnimatedArtworkMode) = update { it.copy(animatedArtworkMode = mode) }
@@ -222,6 +226,7 @@ object PosterCardStyleRepository {
                 hoverPreviewOpenDelayMillis = normalizeHoverPreviewOpenDelayMillis(stored.hoverPreviewOpenDelayMillis),
                 hoverPreviewTrailerEnabled = stored.hoverPreviewTrailerEnabled,
                 hoverPreviewTrailerSoundEnabled = stored.hoverPreviewTrailerSoundEnabled,
+                showLibraryBadge = stored.showLibraryBadge,
             )
         } else {
             legacyWidthDp = DefaultPosterCardWidthDp
@@ -246,6 +251,7 @@ object PosterCardStyleRepository {
                     hoverPreviewTrailerEnabled = _uiState.value.hoverPreviewTrailerEnabled,
                     hoverPreviewTrailerSoundEnabled = _uiState.value.hoverPreviewTrailerSoundEnabled,
                     widthsByDevice = _uiState.value.widthsByDevice.mapKeys { it.key.storageSuffix },
+                    showLibraryBadge = _uiState.value.showLibraryBadge,
                 ),
             ),
         )

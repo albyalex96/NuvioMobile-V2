@@ -395,6 +395,14 @@ object LibraryRepository {
         }
     }
 
+    fun membershipLookup(): LibraryMembershipLookup {
+        ensureLoaded()
+
+        activeLibraryProvider()?.let { provider -> return provider.membershipLookup() }
+
+        return LibraryMembershipLookup(localState::contains)
+    }
+
     fun savedItem(id: String): LibraryItem? {
         ensureLoaded()
 

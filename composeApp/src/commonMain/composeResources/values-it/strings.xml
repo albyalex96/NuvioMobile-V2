@@ -2965,4 +2965,6 @@
     <string name="library_watched_filter_all">Tutti</string>
     <string name="library_watched_filter_watched">Visti</string>
     <string name="library_watched_filter_unwatched">Non visti</string>
+    <string name="cd_in_library">In libreria</string>
+    <string name="settings_poster_show_library_badge">Mostra il badge \"In libreria\"</string>
 </resources>

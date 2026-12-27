@@ -55,6 +55,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import com.nuvio.app.core.ui.LocalPosterClickAnchor
+import com.nuvio.app.core.ui.PosterCardStyleRepository
 import com.nuvio.app.navigation.PosterNavigationState
 import com.nuvio.app.navigation.posterNavigationEntry
 import com.nuvio.app.core.auth.AuthRepository
@@ -125,6 +126,8 @@ import com.nuvio.app.features.home.HomeRepository
 import com.nuvio.app.features.home.buildAddonCatalogRefreshSignature
 import com.nuvio.app.features.home.components.shouldBlurContinueWatchingArtwork
 import com.nuvio.app.features.library.LibraryItem
+import com.nuvio.app.features.library.LibraryMembershipLookup
+import com.nuvio.app.features.library.LocalLibraryMembershipLookup
 import com.nuvio.app.features.library.LibraryRepository
 import com.nuvio.app.features.library.LibrarySection
 import com.nuvio.app.features.library.calendar.LibraryCalendarScreen
@@ -354,6 +357,14 @@ internal fun MainAppContent(
             LiveTvRepository.uiState
         }.collectAsStateWithLifecycle()
         val showLiveTvInNavigation = liveTvUiState.showInNavigation
+        val posterCardStyleForBadge by remember {
+            PosterCardStyleRepository.ensureLoaded()
+            PosterCardStyleRepository.uiState
+        }.collectAsStateWithLifecycle()
+        val showLibraryBadge = posterCardStyleForBadge.showLibraryBadge
+        val libraryMembershipLookup = remember(libraryUiState, showLibraryBadge) {
+            if (showLibraryBadge) LibraryRepository.membershipLookup() else LibraryMembershipLookup.NONE
+        }
         val authState by AuthRepository.state.collectAsStateWithLifecycle()
         val openPosterActions: (PosterActionTarget) -> Unit = { target ->
             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1798,6 +1809,7 @@ internal fun MainAppContent(
                     LocalPosterClickAnchor provides if (posterNavigationEnabled) posterNavigation::prepare else null,
                     LocalUseNativeNavigation provides useNativeNavigation,
                     LocalNativeNavigationBarHidden provides (currentRoute?.hidesNavigationBar == true),
+                    LocalLibraryMembershipLookup provides libraryMembershipLookup,
                 ) {
                 NavDisplay(
                     backStack = navBackStack,
@@ -2330,6 +2342,7 @@ internal fun MainAppContent(
                             title = preview.name,
                             subtitle = posterSubtitle,
                             isWatched = isWatched,
+                            isInLibrary = libraryMembershipLookup.contains(preview.id, preview.type),
                             anchor = selectedPosterAnchor,
                             actions = posterActions,
                             hazeState = posterOverlayHazeState,

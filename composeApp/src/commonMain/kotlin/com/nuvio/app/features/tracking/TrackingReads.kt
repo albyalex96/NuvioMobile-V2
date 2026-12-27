@@ -1,6 +1,7 @@
 package com.nuvio.app.features.tracking
 
 import com.nuvio.app.features.library.LibraryItem
+import com.nuvio.app.features.library.LibraryMembershipLookup
 import com.nuvio.app.features.library.LibrarySection
 import com.nuvio.app.features.watching.sync.WatchedSyncAdapter
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
@@ -111,6 +112,7 @@ interface TrackingLibraryProvider {
     /** False when this provider cannot list [item] at all (e.g. an anime-only tracker and a movie). */
     fun supportsItem(item: LibraryItem): Boolean = true
     fun contains(contentId: String, contentType: String? = null): Boolean
+    fun membershipLookup(): LibraryMembershipLookup = LibraryMembershipLookup(::contains)
     fun find(contentId: String): LibraryItem?
     suspend fun membership(item: LibraryItem): Map<String, Boolean>
     fun toggledDefaultMembership(currentMembership: Map<String, Boolean>): Map<String, Boolean>
