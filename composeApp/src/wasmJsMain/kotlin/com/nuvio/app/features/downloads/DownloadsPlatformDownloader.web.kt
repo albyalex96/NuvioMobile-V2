@@ -9,6 +9,8 @@ import co.touchlab.kermit.Logger
 internal actual object DownloadsPlatformDownloader {
     private val log = Logger.withTag("WebDownloads")
 
+    actual val supportsTorrents: Boolean = false
+
     actual val supportsHls: Boolean = false
 
     actual val supportsEpisodeFolders: Boolean = false

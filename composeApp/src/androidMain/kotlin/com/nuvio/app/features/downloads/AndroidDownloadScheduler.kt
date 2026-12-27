@@ -194,23 +194,34 @@ internal class AndroidDownloadScheduler(val context: Context) {
                 }
                 return@withLock false
             }
-            if (existing == null) transferAndroidDownload(
+            val onHeaders = { total: Long?, validator: String? ->
+                updateActive(transfer) { it.copy(validator = validator, item = it.item.copy(totalBytes = total)) }
+                Unit
+            }
+            val onTransferProgress = { bytes: Long, total: Long? ->
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastProgressAt >= 1_000L || bytes == total) {
+                    lastProgressAt = now
+                    updateActive(transfer) {
+                        it.copy(item = it.item.copy(downloadedBytes = bytes, totalBytes = total))
+                    }?.let(onProgress)
+                }
+            }
+            val torrentSource = transfer.item.torrentSource
+            if (existing == null && torrentSource != null) transferTorrentDownload(
+                context = context,
+                item = transfer.item,
+                source = torrentSource,
+                destination = destination,
+                onHeaders = onHeaders,
+                onProgress = onTransferProgress,
+            ) else if (existing == null) transferAndroidDownload(
                 item = transfer.item,
                 destination = destination,
                 validator = transfer.validator,
                 client = client,
-                onHeaders = { total, validator ->
-                    updateActive(transfer) { it.copy(validator = validator, item = it.item.copy(totalBytes = total)) }
-                },
-                onProgress = { bytes, total ->
-                    val now = SystemClock.elapsedRealtime()
-                    if (now - lastProgressAt >= 1_000L || bytes == total) {
-                        lastProgressAt = now
-                        updateActive(transfer) {
-                            it.copy(item = it.item.copy(downloadedBytes = bytes, totalBytes = total))
-                        }?.let(onProgress)
-                    }
-                },
+                onHeaders = onHeaders,
+                onProgress = onTransferProgress,
             )
             currentCoroutineContext().ensureActive()
             if (!isActive(transfer)) return@withLock false

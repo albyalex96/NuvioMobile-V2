@@ -326,6 +326,14 @@ actual object P2pStreamingEngine {
         scheduleStop(shutdownEngine = true)
     }
 
+    // Torrent downloads are Android only (DownloadsPlatformDownloader.supportsTorrents).
+    actual suspend fun openDownloadStream(request: P2pStreamRequest): P2pDownloadStream =
+        throw P2pStreamingException("Torrent downloads are not available on this platform")
+
+    actual suspend fun downloadStreamStats(streamId: String): P2pDownloadStreamStats? = null
+
+    actual suspend fun closeDownloadStream(streamId: String) = Unit
+
     private fun scheduleStop(shutdownEngine: Boolean) {
         val startedAtMs = (System.nanoTime() / 1_000_000L)
         val detached = detachActiveStream()

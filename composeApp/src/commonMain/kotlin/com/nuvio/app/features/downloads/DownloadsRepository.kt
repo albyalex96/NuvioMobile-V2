@@ -5,6 +5,8 @@ import co.touchlab.kermit.Logger
 import com.nuvio.app.core.i18n.localizedSeasonEpisodeCode
 import com.nuvio.app.features.downloads.hls.HlsDownloadSpec
 import com.nuvio.app.features.downloads.hls.HlsStreamAnalyzer
+import com.nuvio.app.features.p2p.P2pSettingsRepository
+import com.nuvio.app.features.p2p.buildP2pMagnetUri
 import com.nuvio.app.features.player.SubtitleRequestExtras
 import com.nuvio.app.features.player.addonSubtitleRequests
 import com.nuvio.app.features.streams.StreamItem
@@ -164,15 +166,35 @@ object DownloadsRepository {
     ): DownloadEnqueueResult {
         ensureLoaded()
 
-        val sourceUrl = stream.playableDirectUrl
+        val directUrl = stream.playableDirectUrl
             ?.trim()
             ?.takeIf { it.isNotBlank() }
+        val torrentSource = if (directUrl == null) {
+            val infoHash = stream.p2pInfoHash ?: return DownloadEnqueueResult.MissingUrl
+            if (!DownloadsPlatformDownloader.supportsTorrents || !P2pSettingsRepository.isVisible) {
+                return DownloadEnqueueResult.UnsupportedFormat
+            }
+            P2pSettingsRepository.ensureLoaded()
+            if (!P2pSettingsRepository.uiState.value.p2pEnabled) {
+                return DownloadEnqueueResult.P2pDisabled
+            }
+            DownloadTorrentSource(
+                infoHash = infoHash,
+                fileIdx = stream.p2pFileIdx,
+                filename = stream.behaviorHints.filename,
+                trackers = stream.p2pTrackers,
+            )
+        } else {
+            null
+        }
+        val sourceUrl = directUrl
+            ?: torrentSource?.let { buildP2pMagnetUri(it.infoHash, it.trackers) }
             ?: return DownloadEnqueueResult.MissingUrl
 
-        val supported = if (hls != null) {
-            DownloadsPlatformDownloader.supportsHls && sourceUrl.isHttpUrl()
-        } else {
-            sourceUrl.isSupportedDownloadUrl()
+        val supported = when {
+            torrentSource != null -> hls == null
+            hls != null -> DownloadsPlatformDownloader.supportsHls && sourceUrl.isHttpUrl()
+            else -> sourceUrl.isSupportedDownloadUrl()
         }
         if (!supported) {
             return DownloadEnqueueResult.UnsupportedFormat
@@ -202,7 +224,9 @@ object DownloadsRepository {
             "Enqueue ${if (hls != null) "HLS " else ""}download $downloadId in " +
                 if (storageTreeUri != null) "the selected folder" else "app storage"
         }
-        val extension = hls?.container?.extension ?: sourceUrl.fileExtensionFromUrl()
+        val extension = hls?.container?.extension
+            ?: torrentSource?.let { it.filename?.videoExtensionOrNull() ?: "mkv" }
+            ?: sourceUrl.fileExtensionFromUrl()
         val fileName = buildFileName(
             title = title,
             seasonNumber = seasonNumber,
@@ -240,6 +264,7 @@ object DownloadsRepository {
             sourceUrl = sourceUrl,
             sourceHeaders = sanitizeRequestHeaders(stream.behaviorHints.proxyHeaders?.request),
             sourceResponseHeaders = sanitizeResponseHeaders(stream.behaviorHints.proxyHeaders?.response),
+            torrentSource = torrentSource,
             subtitleRequests = addonSubtitleRequests(
                 type = contentType,
                 videoId = videoId,
@@ -317,6 +342,10 @@ object DownloadsRepository {
         val url = stream.playableDirectUrl?.trim()?.takeIf { it.isHttpUrl() } ?: return false
         return HlsStreamAnalyzer.isHlsStream(url, sanitizeRequestHeaders(stream.behaviorHints.proxyHeaders?.request))
     }
+
+    /** Whether the download action can be offered for torrents (P2P may still be off in the settings). */
+    val supportsTorrentDownloads: Boolean
+        get() = DownloadsPlatformDownloader.supportsTorrents && P2pSettingsRepository.isVisible
 
     /** Request headers of [stream] as the downloader sends them. */
     fun downloadRequestHeaders(stream: StreamItem): Map<String, String> =
@@ -699,6 +728,10 @@ private fun buildFileName(
 
 private fun String.sanitizeFileName(): String =
     trim().replace(Regex("[^A-Za-z0-9._ -]"), "_")
+
+private fun String.videoExtensionOrNull(): String? =
+    substringAfterLast('.', missingDelimiterValue = "").lowercase().trim()
+        .takeIf { it in setOf("mkv", "mp4", "avi", "mov", "m4v", "webm", "ts", "m2ts", "wmv", "mpg", "mpeg", "flv") }
 
 private fun String.fileExtensionFromUrl(): String {
     val withoutQuery = substringBefore('?').substringBefore('#')

@@ -45,6 +45,8 @@ internal actual object DownloadsPlatformDownloader {
     private val log = Logger.withTag("DesktopDownloads")
 
     /** True when the FFmpeg natives load: without them HLS downloads stay hidden. */
+    actual val supportsTorrents: Boolean = false
+
     actual val supportsHls: Boolean by lazy {
         runCatching {
             org.bytedeco.javacpp.Loader.load(org.bytedeco.ffmpeg.global.avformat::class.java)

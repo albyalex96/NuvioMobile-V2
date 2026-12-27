@@ -2969,4 +2969,8 @@
     <string name="settings_poster_show_library_badge">Mostra il badge \"In libreria\"</string>
     <string name="settings_homescreen_follow_addons_order">Segui l'ordine degli addon</string>
     <string name="settings_homescreen_follow_addons_order_description">I cataloghi seguono l'ordine degli addon installati. Le collezioni si possono ancora spostare.</string>
+    <string name="settings_p2p_cache_memory_only">Solo memoria</string>
+    <string name="settings_p2p_cache_memory_only_description">I dati del torrent restano nella RAM e non vengono mai scritti nella memoria del dispositivo. Tornando indietro vengono scaricati di nuovo.</string>
+    <string name="downloads_enqueue_p2p_disabled">Attiva lo streaming P2P nelle impostazioni per scaricare i torrent</string>
+    <string name="downloads_torrent_waiting">In attesa di un altro download dello stesso torrent</string>
 </resources>

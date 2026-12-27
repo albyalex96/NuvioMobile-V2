@@ -38,6 +38,8 @@ internal actual object DownloadsPlatformDownloader {
     actual fun restoreItem(item: DownloadItem): DownloadItem = downloadScheduler?.restore(item)
         ?: if (item.status == DownloadStatus.Downloading) item.copy(status = DownloadStatus.Paused) else item
 
+    actual val supportsTorrents: Boolean = true
+
     actual val supportsHls: Boolean = true
 
     actual val supportsEpisodeFolders: Boolean = true

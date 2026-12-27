@@ -416,6 +416,13 @@ private fun DownloadRow(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (item.torrentSource != null && item.status == DownloadStatus.Downloading) {
+                        Text(
+                            text = torrentStatusText(item.id),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -517,6 +524,19 @@ private fun SectionTitle(title: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontWeight = FontWeight.SemiBold,
     )
+}
+
+/** Peers of a torrent download, or the wait for another file of the same torrent. */
+@Composable
+private fun torrentStatusText(downloadId: String): String {
+    val stats by DownloadTorrentStatsStore.stats.collectAsStateWithLifecycle()
+    val queued by DownloadTorrentStatsStore.queued.collectAsStateWithLifecycle()
+    val current = stats[downloadId]
+    return when {
+        downloadId in queued -> stringResource(Res.string.downloads_torrent_waiting)
+        current == null || current.connectedPeers <= 0 -> stringResource(Res.string.player_torrent_connecting_peers)
+        else -> stringResource(Res.string.player_torrent_peer_info, current.connectedSeeds, current.connectedPeers)
+    }
 }
 
 @Composable

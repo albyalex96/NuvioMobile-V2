@@ -66,6 +66,8 @@ fun pauseDownloadsForAppBackground() {
 
 @OptIn(ExperimentalForeignApi::class)
 internal actual object DownloadsPlatformDownloader {
+    actual val supportsTorrents: Boolean = false
+
     actual val supportsHls: Boolean = false
 
     actual val supportsEpisodeFolders: Boolean = false

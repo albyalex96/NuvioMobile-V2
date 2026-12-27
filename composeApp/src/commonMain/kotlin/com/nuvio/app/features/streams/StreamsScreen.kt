@@ -202,7 +202,7 @@ fun StreamsScreen(
     // With the Stream Parser the menu also offers the original description, so it opens for
     // every stream; the link actions stay limited to streams that have a link.
     val onStreamLongPress: (StreamItem) -> Unit = { stream ->
-        if (streamParserSettings.enabled || stream.hasLinkActions) {
+        if (streamParserSettings.enabled || stream.hasLinkActions || stream.canDownloadTorrent) {
             streamActionsTarget = stream
         }
     }
@@ -589,6 +589,11 @@ private val StreamItem.hasLinkActions: Boolean
  */
 private val StreamItem.canCast: Boolean
     get() = playableDirectUrl != null || isAddonDebridCandidate || p2pInfoHash != null
+
+/** Torrents without a link: downloaded by the P2P engine where the platform supports it. */
+private val StreamItem.canDownloadTorrent: Boolean
+    get() = playableDirectUrl == null && p2pInfoHash != null &&
+        DownloadsRepository.supportsTorrentDownloads
 
 private val streamCastLog = Logger.withTag("Cast")
 
@@ -1253,8 +1258,10 @@ private fun StreamActionsSheet(
                         ),
                     )
                 }
-                if (stream.hasLinkActions) {
+                if (stream.hasLinkActions || stream.canDownloadTorrent) {
                     add(PosterZoomOverlayAction(Icons.Rounded.Download, stringResource(Res.string.streams_download_file), onSelected = { onDownload(stream) }))
+                }
+                if (stream.hasLinkActions) {
                     add(PosterZoomOverlayAction(Icons.Rounded.ContentCopy, stringResource(Res.string.streams_copy_link), onSelected = { onCopyLink(stream) }))
                 }
                 if (castAvailable && stream.canCast) {
