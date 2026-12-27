@@ -221,7 +221,6 @@ import com.nuvio.app.tv.tvMetaShortcutActions
 import com.nuvio.app.tv.TvPosterMenuHook
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
-import com.nuvio.app.features.servers.ServerMatcher
 import com.nuvio.app.features.cloudstream.CloudStreamDetailsResolver
 import com.nuvio.app.features.cloudstream.CloudStreamCatalog
 import com.nuvio.app.features.cloudstream.CloudStreamRepository
@@ -483,7 +482,6 @@ internal fun MainAppContent(
         if (enabledAddons.isWaitingForFirstEnabledManifest()) return@LaunchedEffect
         HomeCatalogSettingsRepository.syncCatalogs(enabledAddons)
         HomeRepository.refresh(enabledAddons)
-        ServerMatcher.warm()
     }
 
     fun activateTab(tab: AppScreenTab) {

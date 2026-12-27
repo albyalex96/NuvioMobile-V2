@@ -66,6 +66,9 @@ import org.jetbrains.compose.resources.stringResource
 
 internal object MediaServerSelection {
     var connectionId by mutableStateOf<String?>(null)
+
+    /** Server type picked in Integrations: its sign-in opens with the page when none is connected. */
+    var requestedProviderId by mutableStateOf<String?>(null)
 }
 
 internal fun LazyListScope.mediaServerSettingsContent(

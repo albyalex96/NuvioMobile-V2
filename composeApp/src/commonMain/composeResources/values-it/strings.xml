@@ -2973,4 +2973,8 @@
     <string name="settings_p2p_cache_memory_only_description">I dati del torrent restano nella RAM e non vengono mai scritti nella memoria del dispositivo. Tornando indietro vengono scaricati di nuovo.</string>
     <string name="downloads_enqueue_p2p_disabled">Attiva lo streaming P2P nelle impostazioni per scaricare i torrent</string>
     <string name="downloads_torrent_waiting">In attesa di un altro download dello stesso torrent</string>
+    <string name="settings_licenses_attributions_plex_title">Plex</string>
+    <string name="settings_licenses_attributions_plex_body">Nuvio si connette ai server Plex che aggiungi per sfogliare e riprodurre la tua libreria. Plex è un marchio di Plex, Inc. Nuvio non è affiliato a Plex né approvato da Plex.</string>
+    <string name="settings_licenses_attributions_silo_title">Silo</string>
+    <string name="settings_licenses_attributions_silo_body">Nuvio si connette ai server Silo che aggiungi per sfogliare e riprodurre la tua libreria. Silo è un marchio di Silo Media L.L.C. Nuvio non è affiliato a Silo né approvato da Silo.</string>
 </resources>

@@ -32,10 +32,12 @@ import com.nuvio.app.core.network.NuvioDns
 import com.nuvio.app.core.network.dns.DnsOverHttpsRepository
 import com.nuvio.app.core.network.dns.DnsOverHttpsStorage
 import com.nuvio.app.features.player.seekthumb.SeekThumbnailPlatform
+import com.nuvio.app.core.poster.CustomPosterFallbackInterceptor
+import com.nuvio.app.features.servers.plex.PlexArtworkInterceptor
+import com.nuvio.app.features.servers.silo.SiloArtworkInterceptor
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import java.util.concurrent.TimeUnit
-import com.nuvio.app.core.poster.CustomPosterFallbackInterceptor
 
 /**
  * Custom Application class that implements [SingletonImageLoader.Factory] to guarantee
@@ -71,6 +73,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
             .components {
                 add(CustomPosterFallbackInterceptor())
                 if (tv) add(TmdbOriginalSizeMapper)
+                add(PlexArtworkInterceptor())
+                add(SiloArtworkInterceptor())
                 add(SvgDecoder.Factory())
                 add(
                     KtorNetworkFetcherFactory(

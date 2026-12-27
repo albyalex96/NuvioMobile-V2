@@ -2995,4 +2995,8 @@
     <string name="live_tv_recordings_convert_description">At the end the recording is converted without re-encoding to MP4 (MKV when the codecs need it), like the downloads, and the .ts is deleted. If the conversion fails, the .ts file is kept.</string>
     <string name="settings_homescreen_follow_addons_order">Follow addons order</string>
     <string name="settings_homescreen_follow_addons_order_description">Catalogs follow the addon order and each addon's manifest. Collections can still be moved between addons.</string>
+    <string name="settings_licenses_attributions_plex_title">Plex</string>
+    <string name="settings_licenses_attributions_plex_body">Nuvio connects to the Plex servers you add to browse and play your own library. Plex is a trademark of Plex, Inc. Nuvio is not affiliated with or endorsed by Plex.</string>
+    <string name="settings_licenses_attributions_silo_title">Silo</string>
+    <string name="settings_licenses_attributions_silo_body">Nuvio connects to the Silo servers you add to browse and play your own library. Silo is a trademark of Silo Media L.L.C. Nuvio is not affiliated with or endorsed by Silo.</string>
 </resources>

@@ -4,9 +4,12 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.LiveTv
 import com.nuvio.app.features.discord.DiscordRpcPlatform
+import com.nuvio.app.features.servers.ServerProviders
 import com.nuvio.app.tv.TvAppRuntime
+import nuvio.composeapp.generated.resources.compose_settings_page_media_servers
 import nuvio.composeapp.generated.resources.compose_settings_page_ai_assistant
 import nuvio.composeapp.generated.resources.compose_settings_page_anilist
 import nuvio.composeapp.generated.resources.compose_settings_page_anime_skip
@@ -181,6 +184,29 @@ internal fun LazyListScope.integrationsContent(
                     isTablet = isTablet,
                     onClick = { onPageClick(SettingsPage.SubDl) },
                 )
+            }
+        }
+    }
+    item {
+        SettingsSection(
+            title = stringResource(Res.string.compose_settings_page_media_servers),
+            isTablet = isTablet,
+        ) {
+            SettingsGroup(isTablet = isTablet) {
+                ServerProviders.registered.forEachIndexed { index, provider ->
+                    if (index > 0) SettingsGroupDivider(isTablet = isTablet)
+                    SettingsNavigationRow(
+                        title = provider.displayName,
+                        description = provider.addDescription(),
+                        icon = Icons.Rounded.Dns,
+                        iconPainter = provider.logo(),
+                        isTablet = isTablet,
+                        onClick = {
+                            MediaServerSelection.requestedProviderId = provider.id
+                            onPageClick(SettingsPage.MediaServers)
+                        },
+                    )
+                }
             }
         }
     }

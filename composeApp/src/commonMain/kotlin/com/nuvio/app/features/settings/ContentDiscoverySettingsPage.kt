@@ -35,7 +35,6 @@ internal fun LazyListScope.contentDiscoveryContent(
     showPluginsEntry: Boolean,
     onAddonsClick: () -> Unit,
     onPluginsClick: () -> Unit,
-    onMediaServersClick: () -> Unit,
     onCloudstreamClick: () -> Unit,
     onTop10Click: () -> Unit,
 ) {
@@ -97,13 +96,6 @@ internal fun LazyListScope.contentDiscoveryContent(
                         onClick = onCloudstreamClick,
                     )
                 }
-                SettingsNavigationRow(
-                    title = stringResource(Res.string.compose_settings_page_media_servers),
-                    description = stringResource(Res.string.settings_content_discovery_media_servers_description),
-                    icon = Icons.Rounded.Dns,
-                    isTablet = isTablet,
-                    onClick = onMediaServersClick,
-                )
             }
         }
     }

@@ -186,7 +186,7 @@ internal enum class SettingsPage(
     MediaServers(
         titleRes = Res.string.compose_settings_page_media_servers,
         category = SettingsCategory.General,
-        parentPage = ContentDiscovery,
+        parentPage = Integrations,
     ),
     Cloudstream(
         titleRes = Res.string.compose_settings_page_cloudstream,

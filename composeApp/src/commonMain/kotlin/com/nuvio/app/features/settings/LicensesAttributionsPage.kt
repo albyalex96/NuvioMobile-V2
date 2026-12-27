@@ -43,10 +43,12 @@ import com.nuvio.app.isIos
 import com.nuvio.app.isWeb
 import com.nuvio.app.features.player.seekthumb.seekThumbnailsSupported
 import nuvio.composeapp.generated.resources.*
+import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import nuvio.composeapp.generated.resources.settings_licenses_attributions_zxing_body
 import nuvio.composeapp.generated.resources.settings_licenses_attributions_zxing_license
 import nuvio.composeapp.generated.resources.settings_licenses_attributions_zxing_title
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 private const val TmdbUrl = "https://www.themoviedb.org"
@@ -73,6 +75,8 @@ private const val AniSkipUrl = "https://aniskip.com"
 private const val AniSkipLogoLicenseUrl = "https://github.com/aniskip/aniskip-extension/blob/main/LICENSE"
 private const val OpenSubtitlesUrl = "https://www.opensubtitles.com"
 private const val SubDlUrl = "https://subdl.com"
+private const val PlexUrl = "https://www.plex.tv"
+private const val SiloUrl = "https://siloserver.org"
 private const val DiscordUrl = "https://discord.com"
 private const val CloudStreamUrl = "https://github.com/recloudstream/cloudstream"
 private const val FribbAnimeListsUrl = "https://github.com/Fribb/anime-lists"
@@ -106,6 +110,7 @@ private data class AttributionItem(
     val bodyRes: StringResource,
     val logo: IntegrationLogo?,
     val logoUrl: String? = null,
+    val logoRes: DrawableResource? = null,
     val link: String,
 )
 
@@ -369,6 +374,15 @@ private fun AttributionRow(
                 {
                     IntegrationLogoImage(
                         painter = integrationLogoPainter(logo),
+                        contentDescription = title,
+                        isTablet = isTablet,
+                    )
+                }
+            }
+            item.logoRes != null -> item.logoRes.let { logoRes ->
+                {
+                    IntegrationLogoImage(
+                        painter = painterResource(logoRes),
                         contentDescription = title,
                         isTablet = isTablet,
                     )
@@ -650,6 +664,20 @@ private fun attributionItems(): List<AttributionItem> = listOf(
         bodyRes = Res.string.settings_licenses_attributions_subdl_body,
         logo = IntegrationLogo.SubDl,
         link = SubDlUrl,
+    ),
+    AttributionItem(
+        titleRes = Res.string.settings_licenses_attributions_plex_title,
+        bodyRes = Res.string.settings_licenses_attributions_plex_body,
+        logo = null,
+        logoRes = Res.drawable.plex_logo,
+        link = PlexUrl,
+    ),
+    AttributionItem(
+        titleRes = Res.string.settings_licenses_attributions_silo_title,
+        bodyRes = Res.string.settings_licenses_attributions_silo_body,
+        logo = null,
+        logoRes = Res.drawable.silo_logo,
+        link = SiloUrl,
     ),
 ) + listOfNotNull(
     // Same visibility as the CloudStream and Discord entries in the settings.

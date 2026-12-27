@@ -899,7 +899,6 @@ private fun MobileSettingsScreen(
                         showPluginsEntry = AppFeaturePolicy.pluginsEnabled,
                         onAddonsClick = onAddonsClick,
                         onPluginsClick = onPluginsClick,
-                        onMediaServersClick = { onPageChange(SettingsPage.MediaServers) },
                         onCloudstreamClick = { onPageChange(SettingsPage.Cloudstream) },
                         onTop10Click = { onPageChange(SettingsPage.Top10) },
                     )
@@ -1456,7 +1455,6 @@ private fun TabletSettingsScreen(
                             showPluginsEntry = AppFeaturePolicy.pluginsEnabled,
                             onAddonsClick = { openInlinePage(SettingsPage.Addons) },
                             onPluginsClick = { openInlinePage(SettingsPage.Plugins) },
-                            onMediaServersClick = { openInlinePage(SettingsPage.MediaServers) },
                             onCloudstreamClick = { openInlinePage(SettingsPage.Cloudstream) },
                             onTop10Click = { openInlinePage(SettingsPage.Top10) },
                         )
