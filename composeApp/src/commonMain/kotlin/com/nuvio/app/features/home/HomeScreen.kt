@@ -351,9 +351,15 @@ fun HomeScreen(
         mutableStateOf<Set<String>>(emptySet())
     }
 
+    // Finished episodes (see [nextUpSeedKeys]) whose next episode is known, or known not to exist.
+    var conclusiveNextUpSeeds by remember(activeProfileId, effectiveWatchProgressSource) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+
     LaunchedEffect(activeProfileId, effectiveWatchProgressSource, cwCacheGeneration) {
         nextUpItemsBySeries = emptyMap()
         processedNextUpContentIds = emptySet()
+        conclusiveNextUpSeeds = emptySet()
     }
 
     var cachedSnapshots by remember(activeProfileId, effectiveWatchProgressSource, cwCacheGeneration) {
@@ -560,7 +566,28 @@ fun HomeScreen(
         )
     }
     // A card marked as watched stays in place until the card of its next episode is ready.
-    val continueWatchingItems = ContinueWatchingHandoff.applyTo(rowContinueWatchingItems)
+    // The card of a finished episode also stays while its next episode is not known yet.
+    val awaitingNextUp = remember(
+        completedSeriesCandidates,
+        conclusiveNextUpSeeds,
+        continueWatchingPreferences.dismissedNextUpKeys,
+        upcomingItems,
+    ) {
+        nextUpSeedsAwaitingResolution(
+            candidates = completedSeriesCandidates,
+            conclusiveSeeds = conclusiveNextUpSeeds + continueWatchingPreferences.dismissedNextUpKeys,
+        ) - upcomingItems.mapTo(hashSetOf()) { it.parentMetaId }
+    }
+    val handoffScope = activeProfileId to effectiveWatchProgressSource
+    val continueWatchingItems = ContinueWatchingHandoff.applyTo(
+        items = ContinueWatchingHandoff.keepFinishedCards(
+            items = rowContinueWatchingItems,
+            // After a restart the card is taken from the saved row.
+            previousItems = ContinueWatchingHandoff.lastItemsFor(handoffScope) + cachedInProgressItems.values,
+            awaitingNextUp = awaitingNextUp,
+        ),
+        scope = handoffScope,
+    )
     val hasContinueWatchingRows = continueWatchingItems.isNotEmpty() || upcomingItems.isNotEmpty()
 
     ScreenActivityEffect(activeProfileId, continueWatchingItems.isNotEmpty(), hasUserScrolledContinueWatching) { active ->
@@ -731,6 +758,7 @@ fun HomeScreen(
                 withContext(Dispatchers.Main) {
                     nextUpItemsBySeries = cachedResults
                     processedNextUpContentIds = cachedResolvedNextUpItems.keys
+                    conclusiveNextUpSeeds = nextUpSeedKeys(completedSeriesCandidates, cachedResolvedNextUpItems.keys)
                 }
                 saveContinueWatchingSnapshots(
                     profileId = activeProfileId,
@@ -810,6 +838,7 @@ fun HomeScreen(
                         withContext(Dispatchers.Main) {
                             nextUpItemsBySeries = progressiveResults
                             processedNextUpContentIds = conclusiveContentIds
+                            conclusiveNextUpSeeds = nextUpSeedKeys(completedSeriesCandidates, conclusiveContentIds)
                         }
                         saveContinueWatchingSnapshots(
                             profileId = activeProfileId,
@@ -838,6 +867,7 @@ fun HomeScreen(
             withContext(Dispatchers.Main) {
                 nextUpItemsBySeries = results
                 processedNextUpContentIds = conclusiveContentIds
+                conclusiveNextUpSeeds = nextUpSeedKeys(completedSeriesCandidates, conclusiveContentIds)
             }
 
             saveContinueWatchingSnapshots(
@@ -865,6 +895,7 @@ fun HomeScreen(
                 withContext(Dispatchers.Main) {
                     nextUpItemsBySeries = deferredResults
                     processedNextUpContentIds = deferredConclusiveContentIds
+                    conclusiveNextUpSeeds = nextUpSeedKeys(completedSeriesCandidates, deferredConclusiveContentIds)
                 }
                 saveContinueWatchingSnapshots(
                     profileId = activeProfileId,
@@ -888,7 +919,7 @@ fun HomeScreen(
                 networkStatusUiState.condition == NetworkCondition.Online
             ) {
                 val retryDelayMs = NEXT_UP_RESOLUTION_RETRY_BASE_DELAY_MS *
-                    (1L shl nextUpResolutionRetryAttempt)
+                    (1L shl nextUpResolutionRetryAttempt.coerceAtMost(MAX_NEXT_UP_RESOLUTION_BACKOFF_STEP))
                 delay(retryDelayMs)
                 withContext(Dispatchers.Main) {
                     nextUpResolutionRetryAttempt += 1
@@ -1396,12 +1427,45 @@ private const val HOME_UPCOMING_SECTION_KEY = "home_upcoming"
 internal const val HomeContinueWatchingMaxRecentProgressItems = 300
 internal const val HomeNextUpInitialResolutionLimit = 32
 private const val NEXT_UP_RESOLUTION_CONCURRENCY = 4
-private const val MAX_NEXT_UP_RESOLUTION_RETRIES = 3
+private const val MAX_NEXT_UP_RESOLUTION_RETRIES = 10
+private const val MAX_NEXT_UP_RESOLUTION_BACKOFF_STEP = 5
 private const val NEXT_UP_RESOLUTION_RETRY_BASE_DELAY_MS = 1_500L
 private val nextUpLog = Logger.withTag("ContinueWatchingNextUp")
 
 private fun String.isHomeSeriesLikeType(): Boolean =
     trim().lowercase() in setOf("series", "show", "tv", "tvshow")
+
+/** Keys of the finished episodes of [candidates] whose series is in [contentIds]. */
+internal fun nextUpSeedKeys(
+    candidates: List<CompletedSeriesCandidate>,
+    contentIds: Set<String>,
+): Set<String> = candidates
+    .filter { candidate -> candidate.content.id in contentIds }
+    .mapTo(mutableSetOf()) { candidate ->
+        nextUpDismissKey(candidate.content.id, candidate.seasonNumber, candidate.episodeNumber)
+    }
+
+/** Finished episode of each series whose next episode is still to be determined. */
+internal fun nextUpSeedsAwaitingResolution(
+    candidates: List<CompletedSeriesCandidate>,
+    conclusiveSeeds: Set<String>,
+): Map<String, Pair<Int, Int>> = candidates
+    .filter { candidate ->
+        nextUpDismissKey(candidate.content.id, candidate.seasonNumber, candidate.episodeNumber) !in conclusiveSeeds
+    }
+    .associate { candidate -> candidate.content.id to (candidate.seasonNumber to candidate.episodeNumber) }
+
+/**
+ * Drops the rows of a series that are neither finished nor started (an episode opened and closed at
+ * once, or provider bookkeeping). They show no card of their own, but being the latest row they
+ * were read as "resume this episode" and removed the next episode too: the series disappeared.
+ */
+internal fun List<WatchProgressEntry>.withoutUnstartedEntries(): List<WatchProgressEntry> =
+    filter { entry ->
+        entry.isEffectivelyCompleted ||
+            entry.shouldTreatAsInProgressForContinueWatching() ||
+            entry.excludedNextUpSeasons.isNotEmpty()
+    }
 
 internal data class HomeNextUpResolutionPlan(
     val initialCandidates: List<CompletedSeriesCandidate>,
@@ -1614,7 +1678,7 @@ private suspend fun resolveHomeNextUpCandidate(
     val resolvedProgressEntries = WatchProgressRepository.prepareNextUpProgressEntries(
         entries = watchProgressEntries,
         contentId = contentId,
-    )
+    ).withoutUnstartedEntries()
     val resolvedWatchedItems = watchedItems
     val resolvedWatchedKeys = resolvedWatchedItems.mapTo(linkedSetOf()) { item ->
         watchedItemKey(item.type, item.id, item.season, item.episode)

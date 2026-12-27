@@ -982,6 +982,30 @@ class HomeScreenTest {
             progressFraction = 0f,
         )
 
+    @Test
+    fun `finished episode keeps its card until the next episode is known`() {
+        val candidate = CompletedSeriesCandidate(
+            content = WatchingContentRef(type = "series", id = "show"),
+            seasonNumber = 1,
+            episodeNumber = 4,
+            markedAtEpochMs = 10L,
+        )
+        fun card(episode: Int) = ContinueWatchingItem(
+            parentMetaId = "show", parentMetaType = "series", videoId = "show:1:$episode",
+            title = "Show", subtitle = "", imageUrl = null, seasonNumber = 1, episodeNumber = episode,
+            episodeTitle = null, resumePositionMs = 0L, durationMs = 0L, progressFraction = 0.9f,
+        )
+        val awaiting = nextUpSeedsAwaitingResolution(listOf(candidate), emptySet())
+        val finished = card(4)
+
+        assertEquals(listOf(finished), ContinueWatchingHandoff.keepFinishedCards(emptyList(), listOf(finished), awaiting))
+        assertEquals(listOf(card(5)), ContinueWatchingHandoff.keepFinishedCards(listOf(card(5)), listOf(finished), awaiting))
+        assertTrue(ContinueWatchingHandoff.keepFinishedCards(emptyList(), listOf(card(3)), awaiting).isEmpty())
+
+        val conclusive = nextUpSeedKeys(listOf(candidate), setOf("show"))
+        assertTrue(nextUpSeedsAwaitingResolution(listOf(candidate), conclusive).isEmpty())
+    }
+
     private fun watchedItem(
         id: String,
         season: Int,
