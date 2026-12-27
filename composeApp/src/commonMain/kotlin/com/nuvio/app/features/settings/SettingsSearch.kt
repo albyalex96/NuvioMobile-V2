@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.EmojiEvents
+import com.nuvio.app.features.audiosync.SubtitleSyncStatus
 import com.nuvio.app.features.audiosync.audioSubtitleSyncSupported
 import com.nuvio.app.features.livetv.LiveTvSport
 import com.nuvio.app.features.livetv.LiveTvSportsRemindersRepository
@@ -1144,6 +1145,7 @@ internal fun settingsSearchEntries(
         PlaybackSearchRow("poster-radius", stringResource(Res.string.settings_poster_card_radius)),
         PlaybackSearchRow("poster-landscape", stringResource(Res.string.settings_poster_landscape_mode)),
         PlaybackSearchRow("poster-hide-labels", stringResource(Res.string.settings_poster_hide_labels)),
+        PlaybackSearchRow("poster-library-badge", stringResource(Res.string.settings_poster_show_library_badge)),
     ).forEach { row ->
         addRow(
             page = SettingsPage.PosterCustomization,
@@ -1444,6 +1446,16 @@ internal fun settingsSearchEntries(
         description = stringResource(Res.string.settings_mdblist_library_lists_description),
         pageLabel = trackingPage,
         section = stringResource(Res.string.settings_tracking_mdblist_section),
+        category = accountCategory,
+        icon = Icons.Rounded.Link,
+    )
+    addRow(
+        page = SettingsPage.TraktAuthentication,
+        key = "tracking-ratings",
+        title = stringResource(Res.string.settings_tracking_ratings),
+        description = stringResource(Res.string.settings_tracking_ratings_description),
+        pageLabel = trackingPage,
+        section = stringResource(Res.string.settings_tracking_ratings),
         category = accountCategory,
         icon = Icons.Rounded.Link,
     )
@@ -1977,6 +1989,7 @@ private fun addAdditionalSearchEntries(
             add(PlaybackSearchRow("subtitle-auto-sync", stringResource(Res.string.settings_playback_subtitle_auto_sync), stringResource(Res.string.settings_playback_subtitle_auto_sync_description)))
             if (audioSubtitleSyncSupported) {
                 add(PlaybackSearchRow("subtitle-audio-sync", stringResource(Res.string.audio_sync_setting_title), stringResource(Res.string.audio_sync_setting_description)))
+                add(PlaybackSearchRow("subtitle-audio-sync-model", stringResource(Res.string.audio_sync_model_title, SubtitleSyncStatus.speechModel.value.sizeMb), stringResource(Res.string.audio_sync_model_description)))
                 add(PlaybackSearchRow("subtitle-audio-sync-sampling", stringResource(Res.string.audio_sync_sampling_title), stringResource(Res.string.audio_sync_sampling_description)))
             }
             add(
@@ -2351,14 +2364,37 @@ private fun addAdditionalSearchEntries(
 
     val subDlPage = stringResource(Res.string.compose_settings_page_subdl)
     if (UsenetRepository.isSupported) {
+        val usenetPage = stringResource(Res.string.compose_settings_page_usenet)
         addPage(
             SettingsPage.Usenet,
             "usenet",
-            stringResource(Res.string.compose_settings_page_usenet),
+            usenetPage,
             stringResource(Res.string.settings_integrations_usenet_description),
             generalCategory,
             Icons.Rounded.Dns,
         )
+        listOf(
+            PlaybackSearchRow("usenet-indexers", stringResource(Res.string.usenet_builtin_enabled)),
+            PlaybackSearchRow("usenet-provider-add", stringResource(Res.string.usenet_add_provider)),
+            PlaybackSearchRow("usenet-indexer-add", stringResource(Res.string.usenet_add_indexer)),
+            PlaybackSearchRow("usenet-addon-name", stringResource(Res.string.usenet_custom_addon_name)),
+            PlaybackSearchRow("usenet-label-format", stringResource(Res.string.usenet_addon_name_format)),
+            PlaybackSearchRow("usenet-user-agent", stringResource(Res.string.usenet_download_user_agent)),
+            PlaybackSearchRow("usenet-ranking", stringResource(Res.string.usenet_ranking_title)),
+            PlaybackSearchRow("usenet-sort", stringResource(Res.string.usenet_sort_results)),
+            PlaybackSearchRow("usenet-sort-criteria", stringResource(Res.string.usenet_sort_criteria), stringResource(Res.string.usenet_sort_criteria_hint)),
+            PlaybackSearchRow("usenet-sort-smallest", stringResource(Res.string.usenet_sort_smallest)),
+            PlaybackSearchRow("usenet-sort-oldest", stringResource(Res.string.usenet_sort_oldest)),
+            PlaybackSearchRow("usenet-language", stringResource(Res.string.usenet_ranking_language)),
+            PlaybackSearchRow("usenet-bucket", stringResource(Res.string.usenet_ranking_bucket)),
+            PlaybackSearchRow("usenet-last-startup", stringResource(Res.string.usenet_last_startup)),
+            PlaybackSearchRow("usenet-stats", stringResource(Res.string.usenet_stats_title), stringResource(Res.string.usenet_stats_row_desc)),
+            PlaybackSearchRow("usenet-stats-period", stringResource(Res.string.usenet_stats_period)),
+            PlaybackSearchRow("usenet-stats-content", stringResource(Res.string.usenet_stats_content)),
+            PlaybackSearchRow("usenet-stats-reset", stringResource(Res.string.usenet_stats_reset), stringResource(Res.string.usenet_stats_reset_desc)),
+        ).forEach { item ->
+            row(SettingsPage.Usenet, item.key, item.title, item.description, usenetPage, usenetPage, icon = Icons.Rounded.Dns)
+        }
     }
     addPage(SettingsPage.SubDl, "subdl", subDlPage, stringResource(Res.string.settings_integrations_subdl_description), generalCategory, Icons.Rounded.Subtitles)
     val subDlSearchSection = stringResource(Res.string.subdl_section_search)
