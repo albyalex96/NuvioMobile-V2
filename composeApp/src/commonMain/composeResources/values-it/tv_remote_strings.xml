@@ -91,4 +91,13 @@
     <string name="tv_logs_status_connected">Connesso: i log si aggiornano ogni pochi secondi</string>
     <string name="tv_logs_status_unreachable">La TV non risponde: nuovo tentativo…</string>
     <string name="tv_logs_recording_description">Modifica l'impostazione "Registra log" della TV. Se è disattivata, la TV non salva nuove righe di log</string>
+    <string name="tv_remote_auto_detect_title">Rileva la TV automaticamente</string>
+    <string name="tv_remote_auto_detect_description">I controlli compaiono quando sulla TV parte una riproduzione, anche con Nuvio chiuso. Funziona sotto Wi-Fi, mostra una piccola notifica fissa e consuma un po' più batteria.</string>
+    <string name="tv_remote_battery_title">Togli le restrizioni della batteria</string>
+    <string name="tv_remote_battery_description">Il sistema potrebbe interrompere il rilevamento per risparmiare batteria. Apri la pagina dell'app e imposta la batteria senza restrizioni.</string>
+    <string name="tv_remote_waiting_channel">In attesa della TV</string>
+    <string name="tv_remote_waiting_channel_description">Notifica fissa del rilevamento automatico della TV. Puoi nasconderla senza perdere i controlli.</string>
+    <string name="tv_remote_waiting_title">In attesa di %1$s</string>
+    <string name="tv_remote_waiting_text">I controlli compaiono quando parte una riproduzione</string>
+    <string name="tv_remote_waiting_disable">Disattiva</string>
 </resources>

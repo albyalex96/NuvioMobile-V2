@@ -5,8 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -22,7 +24,6 @@ import android.os.SystemClock
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import co.touchlab.kermit.Logger
-import com.nuvio.app.core.format.formatEpisodeCodeWithSelectedFormat
 import com.nuvio.app.R
 import com.nuvio.app.core.network.nuvioSharedOkHttpClient
 import java.io.ByteArrayOutputStream
@@ -50,6 +51,11 @@ import nuvio.composeapp.generated.resources.tv_remote_seek_back
 import nuvio.composeapp.generated.resources.tv_remote_seek_forward
 import nuvio.composeapp.generated.resources.tv_remote_status_connecting
 import nuvio.composeapp.generated.resources.tv_remote_status_unreachable
+import nuvio.composeapp.generated.resources.tv_remote_waiting_channel
+import nuvio.composeapp.generated.resources.tv_remote_waiting_channel_description
+import nuvio.composeapp.generated.resources.tv_remote_waiting_disable
+import nuvio.composeapp.generated.resources.tv_remote_waiting_text
+import nuvio.composeapp.generated.resources.tv_remote_waiting_title
 import okhttp3.Request
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
@@ -59,6 +65,9 @@ import org.jetbrains.compose.resources.getString
  * TV, shows a media notification (also on the lock screen) and routes the phone volume keys to
  * the TV volume. It stops by itself when nothing plays on the TV for a while, when the TV is
  * forgotten or when the user closes it from the notification.
+ *
+ * With the automatic detection on it never stops for inactivity: between playbacks it waits for the
+ * TV behind a minimal notification, without a media session on screen.
  */
 class PhoneTvRemoteService : Service() {
     private val log = Logger.withTag("PhoneTvRemote")
@@ -75,25 +84,35 @@ class PhoneTvRemoteService : Service() {
     private var artwork: Bitmap? = null
     private var artworkJob: Job? = null
     private var foreground = false
+    private var stopping = false
+    private var screenReceiver: BroadcastReceiver? = null
+
+    /** Name of the TV in the waiting notification on screen; null when it is not shown. */
+    private var waitingFor: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
+        running = true
+        // After a reboot, or when the system restarts the service, the app was never opened.
+        TvRemoteBootstrap.initialize(applicationContext)
         val active = PhoneTvRemote.activeClient
         if (active == null) {
             stopSelf()
             return
         }
         client = active
-        running = true
-        createChannel()
+        createChannels()
         session = MediaSession(this, "NuvioTvRemote").apply {
             setCallback(SessionCallback())
             launchIntent()?.let(::setSessionActivity)
             isActive = true
         }
-        releaseObservation = client.observe()
+        releaseObservation = client.observe(passive = true)
+        screenReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = client.checkNow()
+        }.also { ContextCompat.registerReceiver(this, it, IntentFilter(Intent.ACTION_SCREEN_ON), ContextCompat.RECEIVER_NOT_EXPORTED) }
         scope.launch {
             client.state.collect { state ->
                 latest = state
@@ -123,10 +142,15 @@ class PhoneTvRemoteService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        // The foreground notification must be posted right away, before the first TV state.
-        if (!foreground) render(latest.takeIf { it.pairedTv != null } ?: client.state.value)
+        // The foreground notification must be posted right away, before the first TV state, and
+        // again for every start request: Android expects an answer to each one.
+        if (!foreground || intent?.action == null) {
+            foreground = false
+            stopping = false
+            render(latest.takeIf { it.pairedTv != null } ?: client.state.value)
+        }
         handleAction(intent?.action)
-        return START_NOT_STICKY
+        return if (client.state.value.shouldAutoDetect) START_STICKY else START_NOT_STICKY
     }
 
     /** Button of the notification, or of the system media controls. */
@@ -137,7 +161,14 @@ class PhoneTvRemoteService : Service() {
             ACTION_FORWARD -> latest.playback?.let { command(TvRemoteCommandType.SeekStep, forward = true) }
             ACTION_SKIP -> command(TvRemoteCommandType.SkipSegment)
             ACTION_NEXT -> command(TvRemoteCommandType.NextEpisode)
-            ACTION_STOP -> {
+            ACTION_SHOW -> render(latest)
+            ACTION_STOP -> if (latest.shouldAutoDetect && controlsShown) {
+                // Only this playback is hidden: the next one opens the controls again.
+                dismissedSessionKey = latest.playback?.sessionKey
+                log.i { "Controls closed until the next playback" }
+                render(latest)
+            } else {
+                if (latest.shouldAutoDetect) client.setAutoDetect(false)
                 dismissedSessionKey = latest.playback?.sessionKey
                 dismissedOnline = true
                 log.i { "Background controls closed from the notification" }
@@ -148,6 +179,9 @@ class PhoneTvRemoteService : Service() {
 
     override fun onDestroy() {
         running = false
+        controlsShown = false
+        screenReceiver?.let { runCatching { unregisterReceiver(it) } }
+        screenReceiver = null
         releaseObservation?.invoke()
         releaseObservation = null
         artworkJob?.cancel()
@@ -166,6 +200,7 @@ class PhoneTvRemoteService : Service() {
     }
 
     private fun stopNow() {
+        stopping = true
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         foreground = false
         stopSelf()
@@ -174,6 +209,7 @@ class PhoneTvRemoteService : Service() {
     // region Rendering
 
     private fun render(state: PhoneTvRemoteUiState) {
+        if (stopping) return
         val tv = state.pairedTv
         if (tv == null || state.connection == PhoneTvRemoteConnection.Revoked || !state.backgroundControls) {
             log.i { "Background controls not needed any more" }
@@ -182,11 +218,48 @@ class PhoneTvRemoteService : Service() {
             return
         }
         val playback = state.playback
+        if (state.shouldAutoDetect && (playback == null || playback.sessionKey == dismissedSessionKey)) {
+            renderWaiting(tv)
+            return
+        }
+        waitingFor = null
+        session.isActive = true
+        setControlsShown(true)
         idleSinceMs = if (playback == null) idleSinceMs ?: SystemClock.elapsedRealtime() else null
         updateVolume(state.volume)
         updateSession(playback)
         if (playback?.artworkUrl != artworkUrl) loadArtwork(playback?.artworkUrl)
         postForeground(buildNotification(state, tv, playback))
+    }
+
+    /** Nothing to control yet: no media session, so the volume keys stay those of the phone. */
+    private fun renderWaiting(tv: PhoneTvRemotePairedTv) {
+        idleSinceMs = null
+        setControlsShown(false)
+        if (foreground && waitingFor == tv.name) return
+        updateSession(null)
+        session.isActive = false
+        waitingFor = tv.name
+        postForeground(
+            Notification.Builder(this, WAITING_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification_small)
+                .setContentIntent(launchIntent())
+                .setContentTitle(text(Res.string.tv_remote_waiting_title, tv.name))
+                .setContentText(text(Res.string.tv_remote_waiting_text))
+                .setCategory(Notification.CATEGORY_SERVICE)
+                .setVisibility(Notification.VISIBILITY_SECRET)
+                .setOnlyAlertOnce(true)
+                .setShowWhen(false)
+                .setOngoing(true)
+                .addAction(action(android.R.drawable.ic_menu_close_clear_cancel, text(Res.string.tv_remote_waiting_disable), ACTION_STOP))
+                .build(),
+        )
+    }
+
+    private fun setControlsShown(shown: Boolean) {
+        if (controlsShown == shown) return
+        controlsShown = shown
+        PhoneTvRemoteTileService.requestRefresh(this)
     }
 
     private fun updateSession(playback: TvRemotePlayback?) {
@@ -371,17 +444,21 @@ class PhoneTvRemoteService : Service() {
 
     private fun postForeground(notification: Notification) {
         if (!foreground) {
-            ServiceCompat.startForeground(
-                this,
-                NOTIFICATION_ID,
-                notification,
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-                } else {
-                    0
-                },
-            )
-            foreground = true
+            val type = when {
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.Q -> 0
+                // Android 15 does not let a media playback service start after a reboot.
+                client.state.value.shouldAutoDetect -> ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                else -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            }
+            try {
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+                foreground = true
+            } catch (error: RuntimeException) {
+                // Restarted by the system in background, where Android may refuse it: the app
+                // starts it again when it is opened.
+                log.w(error) { "Background controls refused by the system" }
+                stopSelf()
+            }
         } else {
             getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification)
         }
@@ -391,7 +468,7 @@ class PhoneTvRemoteService : Service() {
         val season = playback.seasonNumber
         val episode = playback.episodeNumber
         val code = if (season != null && episode != null) {
-            formatEpisodeCodeWithSelectedFormat(season, episode) ?: text(Res.string.tv_remote_episode_label, season, episode)
+            client.episodeCodeFormat.format(season, episode) ?: text(Res.string.tv_remote_episode_label, season, episode)
         } else {
             null
         }
@@ -422,7 +499,7 @@ class PhoneTvRemoteService : Service() {
         return PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    private fun createChannel() {
+    private fun createChannels() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
         val channel = NotificationChannel(CHANNEL_ID, text(Res.string.tv_remote_notification_channel), NotificationManager.IMPORTANCE_LOW).apply {
             description = text(Res.string.tv_remote_notification_channel_description)
@@ -432,6 +509,17 @@ class PhoneTvRemoteService : Service() {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         manager.createNotificationChannel(channel)
+        // On its own channel, so it can be hidden without losing the controls.
+        manager.createNotificationChannel(
+            NotificationChannel(
+                WAITING_CHANNEL_ID,
+                text(Res.string.tv_remote_waiting_channel),
+                NotificationManager.IMPORTANCE_MIN,
+            ).apply {
+                description = text(Res.string.tv_remote_waiting_channel_description)
+                setShowBadge(false)
+            },
+        )
     }
 
     // endregion
@@ -507,6 +595,7 @@ class PhoneTvRemoteService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "nuvio_tv_remote"
+        private const val WAITING_CHANNEL_ID = "nuvio_tv_remote_waiting"
         private const val NOTIFICATION_ID = 0x7E1E
         private const val IDLE_TIMEOUT_MS = 10 * 60_000L
         private const val MAX_ARTWORK_BYTES = 8 * 1024 * 1024
@@ -516,6 +605,7 @@ class PhoneTvRemoteService : Service() {
         private const val ACTION_FORWARD = "com.nuvio.app.tvremote.FORWARD"
         private const val ACTION_SKIP = "com.nuvio.app.tvremote.SKIP"
         private const val ACTION_NEXT = "com.nuvio.app.tvremote.NEXT"
+        private const val ACTION_SHOW = "com.nuvio.app.tvremote.SHOW"
         private const val ACTION_STOP = "com.nuvio.app.tvremote.STOP"
 
         @Volatile
@@ -550,6 +640,11 @@ class PhoneTvRemoteService : Service() {
         internal val isRunning: Boolean
             get() = running
 
+        /** The controls are on screen, not just the service waiting for the TV. */
+        @Volatile
+        internal var controlsShown = false
+            private set
+
         internal fun start(context: Context): Boolean {
             running = true
             return try {
@@ -568,6 +663,11 @@ class PhoneTvRemoteService : Service() {
         internal fun startFromTile(context: Context): Boolean {
             dismissedSessionKey = null
             dismissedOnline = false
+            if (running) {
+                return runCatching {
+                    context.startService(Intent(context, PhoneTvRemoteService::class.java).setAction(ACTION_SHOW))
+                }.isSuccess
+            }
             return start(context)
         }
 

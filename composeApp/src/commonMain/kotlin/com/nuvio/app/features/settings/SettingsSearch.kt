@@ -122,7 +122,11 @@ import nuvio.composeapp.generated.resources.tv_remote_scan_description
 import nuvio.composeapp.generated.resources.tv_remote_open_controls
 import nuvio.composeapp.generated.resources.tv_remote_open_controls_description
 import nuvio.composeapp.generated.resources.tv_remote_forget_title
+import nuvio.composeapp.generated.resources.tv_remote_auto_detect_description
+import nuvio.composeapp.generated.resources.tv_remote_auto_detect_title
 import nuvio.composeapp.generated.resources.tv_remote_background_description
+import nuvio.composeapp.generated.resources.tv_remote_battery_description
+import nuvio.composeapp.generated.resources.tv_remote_battery_title
 import nuvio.composeapp.generated.resources.tv_remote_background_title
 import nuvio.composeapp.generated.resources.tv_remote_manual_title
 import nuvio.composeapp.generated.resources.tv_remote_manual_description
@@ -1673,6 +1677,26 @@ internal fun settingsSearchEntries(
                 key = "tv-remote-background",
                 title = stringResource(Res.string.tv_remote_background_title),
                 description = stringResource(Res.string.tv_remote_background_description),
+                pageLabel = tvRemotePage,
+                section = tvSection,
+                category = generalCategory,
+                icon = Icons.Rounded.Cast,
+            )
+            addRow(
+                page = SettingsPage.TvRemote,
+                key = "tv-remote-auto-detect",
+                title = stringResource(Res.string.tv_remote_auto_detect_title),
+                description = stringResource(Res.string.tv_remote_auto_detect_description),
+                pageLabel = tvRemotePage,
+                section = tvSection,
+                category = generalCategory,
+                icon = Icons.Rounded.Cast,
+            )
+            addRow(
+                page = SettingsPage.TvRemote,
+                key = "tv-remote-battery",
+                title = stringResource(Res.string.tv_remote_battery_title),
+                description = stringResource(Res.string.tv_remote_battery_description),
                 pageLabel = tvRemotePage,
                 section = tvSection,
                 category = generalCategory,

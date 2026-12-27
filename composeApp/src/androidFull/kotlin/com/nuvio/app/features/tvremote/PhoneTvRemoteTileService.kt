@@ -28,7 +28,7 @@ class PhoneTvRemoteTileService : TileService() {
         val client = clientOrNull()
         val state = client?.state?.value
         when {
-            PhoneTvRemoteService.isRunning -> {
+            PhoneTvRemoteService.controlsShown -> {
                 log.i { "Tile: closing the TV remote controls" }
                 PhoneTvRemoteService.stopFromTile(this)
             }
@@ -39,7 +39,9 @@ class PhoneTvRemoteTileService : TileService() {
             }
             else -> {
                 log.i { "Tile: opening the TV remote controls" }
-                if (!PhoneTvRemoteService.startFromTile(this)) openApp()
+                // Already waiting for the TV with nothing playing: the app shows its status.
+                val waiting = PhoneTvRemoteService.isRunning && state.playback == null
+                if (!PhoneTvRemoteService.startFromTile(this) || waiting) openApp()
             }
         }
         refreshTile()
@@ -56,7 +58,7 @@ class PhoneTvRemoteTileService : TileService() {
         val state = clientOrNull()?.state?.value
         val tv = state?.pairedTv
         tile.state = when {
-            PhoneTvRemoteService.isRunning -> Tile.STATE_ACTIVE
+            PhoneTvRemoteService.controlsShown -> Tile.STATE_ACTIVE
             else -> Tile.STATE_INACTIVE
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

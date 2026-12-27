@@ -1,14 +1,19 @@
 package com.nuvio.app.features.tvremote
 
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.Uri
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.runtime.Composable
 import co.touchlab.kermit.Logger
+import com.nuvio.app.core.format.EpisodeCodeFormat
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
@@ -61,6 +66,7 @@ internal class PhoneTvRemoteClientImpl(context: Context) : PhoneTvRemoteClient {
         PhoneTvRemoteUiState(
             pairedTv = loadPairedTv(),
             backgroundControls = settings.getBoolean(BACKGROUND_CONTROLS, true),
+            autoDetect = settings.getBoolean(AUTO_DETECT, false),
             manualTvAddress = settings.getString(MANUAL_ADDRESS, null).orEmpty(),
         ),
     )
@@ -75,6 +81,11 @@ internal class PhoneTvRemoteClientImpl(context: Context) : PhoneTvRemoteClient {
                     current.connection == PhoneTvRemoteConnection.Revoked
                 ) {
                     PhoneTvRemoteService.onTvOffline()
+                }
+                if (current.shouldAutoDetect && !PhoneTvRemoteService.isRunning) {
+                    log.i { "Waiting for the TV in background" }
+                    PhoneTvRemoteService.start(appContext)
+                    return@collect
                 }
                 val playback = current.playback
                 if (
@@ -91,6 +102,8 @@ internal class PhoneTvRemoteClientImpl(context: Context) : PhoneTvRemoteClient {
     }
 
     private var observers = 0
+    private var passiveObservers = 0
+    private val powerManager = appContext.getSystemService(PowerManager::class.java)
     private var pollJob: Job? = null
     @Volatile private var bootId: String? = null
     @Volatile private var revision = 0L
@@ -255,6 +268,7 @@ internal class PhoneTvRemoteClientImpl(context: Context) : PhoneTvRemoteClient {
         _state.update {
             PhoneTvRemoteUiState(
                 backgroundControls = it.backgroundControls,
+                autoDetect = it.autoDetect,
                 manualTvAddress = it.manualTvAddress,
                 discoveredTvs = it.discoveredTvs,
                 discovering = it.discovering,
@@ -289,6 +303,28 @@ internal class PhoneTvRemoteClientImpl(context: Context) : PhoneTvRemoteClient {
         log.i { "Background controls ${if (enabled) "enabled" else "disabled"}" }
     }
 
+    override fun setAutoDetect(enabled: Boolean) {
+        settings.edit().putBoolean(AUTO_DETECT, enabled).apply()
+        _state.update { it.copy(autoDetect = enabled) }
+        log.i { "Automatic TV detection ${if (enabled) "enabled" else "disabled"}" }
+    }
+
+    override var episodeCodeFormat: EpisodeCodeFormat
+        get() = EpisodeCodeFormat.fromKey(settings.getString(EPISODE_FORMAT, null))
+        set(value) = settings.edit().putString(EPISODE_FORMAT, value.key).apply()
+
+    override fun isBatteryRestricted(): Boolean =
+        powerManager?.isIgnoringBatteryOptimizations(appContext.packageName) == false
+
+    override fun openBatterySettings() {
+        runCatching {
+            appContext.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", appContext.packageName, null))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.onFailure { error -> log.w(error) { "App settings page not available" } }
+    }
+
     // endregion
 
     // region Observation
@@ -316,11 +352,16 @@ internal class PhoneTvRemoteClientImpl(context: Context) : PhoneTvRemoteClient {
         }.onFailure { error -> log.w(error) { "Network callback not available: reconnection only by retry" } }
     }
 
-    override fun observe(): () -> Unit {
+    override fun observe(passive: Boolean): () -> Unit {
         synchronized(lock) {
             registerNetworkCallbackOnce()
             observers += 1
-            if (observers == 1) restartPolling()
+            if (passive) passiveObservers += 1
+            when {
+                observers == 1 -> restartPolling()
+                // The app was opened: no reason to sit out a long background wait.
+                !passive && _state.value.connection != PhoneTvRemoteConnection.Connected -> wakeUp.complete(Unit)
+            }
         }
         var released = false
         return {
@@ -328,6 +369,7 @@ internal class PhoneTvRemoteClientImpl(context: Context) : PhoneTvRemoteClient {
                 if (!released) {
                     released = true
                     observers = (observers - 1).coerceAtLeast(0)
+                    if (passive) passiveObservers = (passiveObservers - 1).coerceAtLeast(0)
                     if (observers == 0) {
                         pollJob?.cancel()
                         pollJob = null
@@ -340,6 +382,36 @@ internal class PhoneTvRemoteClientImpl(context: Context) : PhoneTvRemoteClient {
                 }
             }
         }
+    }
+
+    override fun checkNow() {
+        if (_state.value.connection != PhoneTvRemoteConnection.Connected) {
+            wakeUp.complete(Unit)
+        } else if (System.currentTimeMillis() - lastStateAtMs > STALE_STATE_MS) {
+            // The phone slept: the request in progress may wait on a dead connection.
+            restartPolling()
+        }
+    }
+
+    /** Only the background service is waiting, with nothing playing: spare the battery. */
+    private fun isRelaxed(): Boolean = synchronized(lock) {
+        observers > 0 && observers == passiveObservers && _state.value.run { autoDetect && playback == null }
+    }
+
+    /** The TV can only be on the local network: nothing to look for on mobile data. */
+    @Suppress("DEPRECATION")
+    private fun isOnLocalNetwork(): Boolean {
+        val manager = appContext.getSystemService(ConnectivityManager::class.java) ?: return true
+        return manager.allNetworks.any { network ->
+            val capabilities = manager.getNetworkCapabilities(network) ?: return@any false
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        }
+    }
+
+    private suspend fun waitForRetry(delayMs: Long) {
+        val signal = CompletableDeferred<Unit>().also { wakeUp = it }
+        withTimeoutOrNull(delayMs) { signal.await() }
     }
 
     override fun reconnect() {
@@ -361,6 +433,11 @@ internal class PhoneTvRemoteClientImpl(context: Context) : PhoneTvRemoteClient {
         log.d { "TV observation started" }
         while (scope.isActive) {
             val paired = _state.value.pairedTv ?: return
+            if (isRelaxed() && !isOnLocalNetwork()) {
+                markUnreachable()
+                waitForRetry(NO_WIFI_WAIT_MS)
+                continue
+            }
             val clientId = preferences.getString(CLIENT_ID, null)
             val key = loadClientKey()
             if (clientId == null || key == null) {
@@ -422,7 +499,8 @@ internal class PhoneTvRemoteClientImpl(context: Context) : PhoneTvRemoteClient {
                 if (failures == 1) log.w(error) { "TV not reachable" } else log.d { "TV still not reachable ($failures)" }
                 markUnreachable()
                 // The TV address may have changed (DHCP): look for it on the network once per outage.
-                if (!rediscovered && failures >= 2) {
+                // In background an outage lasts for hours: look again from time to time.
+                if (failures >= 2 && (!rediscovered || (isRelaxed() && failures % RELAXED_REDISCOVERY_EVERY == 0))) {
                     rediscovered = true
                     val found = discoverTvAddress(paired.tvId)
                     if (found != null && (found.first != paired.host || found.second != paired.port)) {
@@ -433,9 +511,12 @@ internal class PhoneTvRemoteClientImpl(context: Context) : PhoneTvRemoteClient {
                 }
             }
             if (failures > 0) {
-                val backoff = (1_000L shl (failures - 1).coerceAtMost(4)).coerceAtMost(MAX_BACKOFF_MS)
-                val signal = CompletableDeferred<Unit>().also { wakeUp = it }
-                withTimeoutOrNull(backoff) { signal.await() }
+                val backoff = if (isRelaxed()) {
+                    if (powerManager?.isInteractive == false) RELAXED_RETRY_SCREEN_OFF_MS else RELAXED_RETRY_MS
+                } else {
+                    (1_000L shl (failures - 1).coerceAtMost(4)).coerceAtMost(MAX_BACKOFF_MS)
+                }
+                waitForRetry(backoff)
             }
         }
     }
@@ -925,6 +1006,8 @@ internal class PhoneTvRemoteClientImpl(context: Context) : PhoneTvRemoteClient {
         const val PREFERENCES = "nuvio_phone_tv_remote"
         const val SETTINGS_PREFERENCES = "nuvio_phone_tv_remote_settings"
         const val BACKGROUND_CONTROLS = "background_controls"
+        const val AUTO_DETECT = "auto_detect"
+        const val EPISODE_FORMAT = "episode_code_format"
         const val MANUAL_ADDRESS = "manual_tv_address"
         const val KEY_ALIAS = "com.nuvio.phone.tv_remote.v1"
         const val TV_ID = "tv_id"
@@ -938,6 +1021,10 @@ internal class PhoneTvRemoteClientImpl(context: Context) : PhoneTvRemoteClient {
         /** The TV may have to start its Telegram client before answering. */
         const val TELEGRAM_TIMEOUT_MS = 20_000L
         const val MAX_BACKOFF_MS = 8_000L
+        const val RELAXED_RETRY_MS = 15_000L
+        const val RELAXED_RETRY_SCREEN_OFF_MS = 60_000L
+        const val NO_WIFI_WAIT_MS = 5 * 60_000L
+        const val RELAXED_REDISCOVERY_EVERY = 20
         const val DISCOVERY_TIMEOUT_MS = 6_000L
         const val RESOLVE_TIMEOUT_MS = 5_000L
         /** Playback older than this is hidden while the TV is unreachable. */

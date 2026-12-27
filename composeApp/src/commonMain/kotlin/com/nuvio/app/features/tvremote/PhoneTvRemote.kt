@@ -2,6 +2,7 @@ package com.nuvio.app.features.tvremote
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import com.nuvio.app.core.format.EpisodeCodeFormat
 import com.nuvio.app.tv.TvAppRuntime
 import kotlinx.coroutines.flow.StateFlow
 
@@ -75,6 +76,8 @@ data class PhoneTvRemoteUiState(
     val lastCommandError: TvRemoteCommandError? = null,
     /** Media notification, lock screen controls and volume keys while the app is in background. */
     val backgroundControls: Boolean = true,
+    /** Keep listening with the app closed, so the controls appear when the TV starts playing. */
+    val autoDetect: Boolean = false,
     /** Last TV address typed by the user ("ip" or "ip:port"), offered again in the address dialog. */
     val manualTvAddress: String = "",
     /** Nuvio TVs found on the network while the settings page is open. */
@@ -113,9 +116,10 @@ interface PhoneTvRemoteClient {
 
     /**
      * Keeps the TV state updated while the returned handle is open (screens showing it, app in
-     * foreground). Call the returned function to release it.
+     * foreground). Call the returned function to release it. A [passive] observer only waits for a
+     * playback: while nobody else observes, an unreachable TV is looked for less often.
      */
-    fun observe(): () -> Unit
+    fun observe(passive: Boolean = false): () -> Unit
 
     fun send(
         command: TvRemoteCommandType,
@@ -126,6 +130,21 @@ interface PhoneTvRemoteClient {
 
     /** Turns the notification / lock screen controls on or off. */
     fun setBackgroundControls(enabled: Boolean)
+
+    /** Turns [PhoneTvRemoteUiState.autoDetect] on or off. */
+    fun setAutoDetect(enabled: Boolean)
+
+    /** Checks the TV now if the last answer is old (the phone screen was just turned on). */
+    fun checkNow()
+
+    /** Episode code format chosen in the app, kept for when only the background service runs. */
+    var episodeCodeFormat: EpisodeCodeFormat
+
+    /** Whether the system may stop the background detection to save battery. */
+    fun isBatteryRestricted(): Boolean
+
+    /** System page of the app, with its battery settings. */
+    fun openBatterySettings()
 
     /** Telegram login step of the paired TV; null when the TV can not be reached. */
     suspend fun telegramState(): TvRemoteTelegramState?

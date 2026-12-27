@@ -4,6 +4,11 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- TV remote: automatic TV detection with the app closed. A connected device service also
+         needs one of the network permissions. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- TV remote: in-app QR scanner used to pair with Nuvio on Android TV. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -15,7 +20,16 @@
         <service
             android:name="com.nuvio.app.features.tvremote.PhoneTvRemoteService"
             android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
+            android:foregroundServiceType="mediaPlayback|connectedDevice" />
+        <!-- TV remote: waits for the TV again after a reboot (only with the automatic detection on). -->
+        <receiver
+            android:name="com.nuvio.app.features.tvremote.PhoneTvRemoteBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <!-- TV remote: Quick Settings tile that opens the controls even with the app closed. -->
         <service
             android:name="com.nuvio.app.features.tvremote.PhoneTvRemoteTileService"

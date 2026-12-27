@@ -91,4 +91,13 @@
     <string name="tv_logs_status_connected">Connected: the logs update every few seconds</string>
     <string name="tv_logs_status_unreachable">The TV does not answer: retrying…</string>
     <string name="tv_logs_recording_description">Changes the "Record logs" setting of the TV. With it off, the TV saves no new log lines</string>
+    <string name="tv_remote_auto_detect_title">Detect the TV automatically</string>
+    <string name="tv_remote_auto_detect_description">The controls appear when something starts playing on the TV, even with Nuvio closed. It works on Wi-Fi, shows a small fixed notification and uses a little more battery.</string>
+    <string name="tv_remote_battery_title">Remove the battery restrictions</string>
+    <string name="tv_remote_battery_description">The system may stop the detection to save battery. Open the app page and set the battery to unrestricted.</string>
+    <string name="tv_remote_waiting_channel">Waiting for the TV</string>
+    <string name="tv_remote_waiting_channel_description">Fixed notification of the automatic TV detection. You can hide it without losing the controls.</string>
+    <string name="tv_remote_waiting_title">Waiting for %1$s</string>
+    <string name="tv_remote_waiting_text">The controls appear when something plays</string>
+    <string name="tv_remote_waiting_disable">Turn off</string>
 </resources>

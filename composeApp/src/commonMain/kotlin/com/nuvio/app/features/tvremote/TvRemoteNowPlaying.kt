@@ -75,6 +75,7 @@ import com.nuvio.app.core.format.formatEpisodeCodeWithSelectedFormat
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.player.SeekIntervalIcon
+import com.nuvio.app.features.settings.ThemeSettingsRepository
 import kotlin.time.TimeSource
 import kotlinx.coroutines.delay
 import nuvio.composeapp.generated.resources.Res
@@ -123,6 +124,8 @@ fun TvRemoteNowPlayingCard(modifier: Modifier = Modifier) {
     val client = PhoneTvRemote.activeClient ?: return
     val state by client.state.collectAsStateWithLifecycle()
     if (state.pairedTv == null) return
+    val episodeCodeFormat by ThemeSettingsRepository.episodeCodeFormat.collectAsStateWithLifecycle()
+    LaunchedEffect(client, episodeCodeFormat) { client.episodeCodeFormat = episodeCodeFormat }
     LifecycleResumeEffect(client) {
         val release = client.observe()
         onPauseOrDispose { release() }

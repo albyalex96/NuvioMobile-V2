@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Keyboard
@@ -59,7 +60,11 @@ import com.nuvio.app.features.tvremote.normalizeTvRemotePairingCode
 import com.nuvio.app.features.tvremote.parseManualTvAddress
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.tv_remote_about_body
+import nuvio.composeapp.generated.resources.tv_remote_auto_detect_description
+import nuvio.composeapp.generated.resources.tv_remote_auto_detect_title
 import nuvio.composeapp.generated.resources.tv_remote_background_description
+import nuvio.composeapp.generated.resources.tv_remote_battery_description
+import nuvio.composeapp.generated.resources.tv_remote_battery_title
 import nuvio.composeapp.generated.resources.tv_remote_background_title
 import nuvio.composeapp.generated.resources.tv_remote_cancel
 import nuvio.composeapp.generated.resources.tv_remote_code_dialog_body
@@ -138,7 +143,9 @@ private data class CodeDialogRequest(val address: String, val tvName: String?)
 @Composable
 private fun TvRemoteSettingsContent(client: PhoneTvRemoteClient, isTablet: Boolean) {
     val state by client.state.collectAsStateWithLifecycle()
+    var batteryRestricted by remember { mutableStateOf(false) }
     LifecycleResumeEffect(client) {
+        batteryRestricted = client.isBatteryRestricted()
         val releaseObserve = client.observe()
         val releaseDiscovery = client.discover()
         onPauseOrDispose {
@@ -218,6 +225,25 @@ private fun TvRemoteSettingsContent(client: PhoneTvRemoteClient, isTablet: Boole
                         isTablet = isTablet,
                         onCheckedChange = client::setBackgroundControls,
                     )
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = stringResource(Res.string.tv_remote_auto_detect_title),
+                        description = stringResource(Res.string.tv_remote_auto_detect_description),
+                        checked = state.autoDetect,
+                        enabled = state.backgroundControls,
+                        isTablet = isTablet,
+                        onCheckedChange = client::setAutoDetect,
+                    )
+                    if (state.autoDetect && state.backgroundControls && batteryRestricted) {
+                        SettingsGroupDivider(isTablet = isTablet)
+                        SettingsNavigationRow(
+                            title = stringResource(Res.string.tv_remote_battery_title),
+                            description = stringResource(Res.string.tv_remote_battery_description),
+                            icon = Icons.Rounded.BatterySaver,
+                            isTablet = isTablet,
+                            onClick = client::openBatterySettings,
+                        )
+                    }
                     SettingsGroupDivider(isTablet = isTablet)
                     SettingsNavigationRow(
                         title = stringResource(Res.string.tv_remote_forget_title),
