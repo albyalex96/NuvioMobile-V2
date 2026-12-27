@@ -727,6 +727,11 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         subtitleAutoSyncState = subtitleAutoSyncState,
         onBuiltInSubtitleTrackSelected = { index -> selectBuiltInSubtitleTrack(index) },
         onAddonSubtitleSelected = { addon -> selectAddonSubtitle(addon) },
+        onOpenSubtitleSyncPanel = if (canOpenSubtitleSyncPanel()) {
+            { selectedAddonSubtitle?.let { openSubtitleSyncPanel(it) } }
+        } else {
+            null
+        },
         onFetchAddonSubtitles = { fetchAddonSubtitlesForActiveItem() },
         onSubtitleStyleChanged = PlayerSettingsRepository::setSubtitleStyle,
         onSubtitleDelayChanged = { delayMs -> setSubtitleDelay(delayMs) },
@@ -734,7 +739,10 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         onAutoSyncCapture = { captureSubtitleAutoSyncTime() },
         onAutoSyncCueSelected = { cue -> applySubtitleAutoSyncCue(cue) },
         onAutoSyncReload = { loadSubtitleAutoSyncCues(force = true) },
-        onSubtitleModalDismissed = { showSubtitleModal = false },
+        onSubtitleModalDismissed = {
+            subtitleSyncPanel = null
+            showSubtitleModal = false
+        },
         showVideoSettingsModal = showVideoSettingsModal,
         playerSettings = playerSettingsUiState,
         onVideoSettingsChanged = {
@@ -839,6 +847,16 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
             submitIntroSegmentType = "intro"
             showSubmitIntroModal = false
         },
+    )
+    LaunchedEffect(showSubtitleModal) {
+        if (!showSubtitleModal) subtitleSyncPanel = null
+    }
+    SubtitleSyncPanel(
+        panel = subtitleSyncPanel.takeIf { showSubtitleModal },
+        positionMs = displayedPositionMs,
+        userDelayMs = subtitleDelayMs,
+        onAction = { action -> applySubtitleSyncAction(action) },
+        onDismiss = { subtitleSyncPanel = null },
     )
     StreamInfoOverlay(
         visible = showStreamInfo,

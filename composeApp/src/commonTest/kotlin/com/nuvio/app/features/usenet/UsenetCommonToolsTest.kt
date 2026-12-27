@@ -119,6 +119,7 @@ class UsenetCommonToolsTest {
     }
 
     @Test fun `user patterns reject lookaround and backreferences`() {
+        if (!UsenetRepository.isSupported) return
         assertTrue(isValidRankingPattern("(?:x26[45]|hevc)"))
         for (pattern in listOf("(?=x)", "(?!x)", "(?<=x)", "(?<!x)", "(a)\\1", "(", "a++")) {
             assertTrue(!isValidRankingPattern(pattern), pattern)

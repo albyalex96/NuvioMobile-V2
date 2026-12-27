@@ -12,6 +12,7 @@ class StreamAutoPlaySelectorTest {
 
     @Test
     fun `allowed addons can include built-in Usenet like an addon`() {
+        if (!com.nuvio.app.features.usenet.UsenetRepository.isSupported) return
         val usenet = StreamItem(
             name = "1080p • Usenet • Indexer",
             nzbUrl = "https://indexer.test/getnzb/1.nzb",

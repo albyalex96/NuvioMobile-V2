@@ -69,6 +69,10 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.CaptionStyleCompat
+import com.nuvio.app.features.audiosync.AudioSyncFallback
+import com.nuvio.app.features.audiosync.AudioSyncSettings
+import com.nuvio.app.features.audiosync.AudioSyncTaps
+import com.nuvio.app.features.audiosync.MpvAudioSyncHost
 import com.nuvio.app.features.autosync.AutoSyncExtractorsFactory
 import com.nuvio.app.features.autosync.AutoSyncPreferencesRepository
 import com.nuvio.app.features.autosync.LIBMPV_AUTOSYNC_FILE_PREFIX
@@ -322,7 +326,13 @@ private fun ExoPlayerSurface(
             .let { factory -> // AutoSync hook: no observation while disabled.
                 AutoSyncPreferencesRepository.ensureLoaded()
                 if (AutoSyncPreferencesRepository.preferredSubtitleAutoSyncOnStart.value) {
-                    AutoSyncExtractorsFactory(factory, sourceUrl)
+                    AudioSyncFallback.initialize(context)
+                    val audioDelegate = if (AudioSyncSettings.fallbackEnabled.value) {
+                        AudioSyncTaps.wrapExtractors(factory, sourceUrl)
+                    } else {
+                        factory
+                    }
+                    AutoSyncExtractorsFactory(audioDelegate, sourceUrl)
                 } else factory
             }
     }
@@ -1049,6 +1059,20 @@ private fun ExoPlayerSurface(
                 override fun setSubtitleUri(url: String) {
                     Logger.d(TAG) { "setSubtitleUri: url=${url.redactedForLogs()}" }
                     subtitleSelectionJob?.cancel()
+                    // The libass overlay is always on top of the video here, so it can draw the track.
+                    if (sidecarController.canAttachAddonSubtitleViaLibass(url, useLibass, canRenderExternalTrack = true)) {
+                        Logger.d(TAG) { "setSubtitleUri: using libass external track for url=${url.redactedForLogs()}" }
+                        sidecarController.stopSidecarAddonSubtitle(clearView = true)
+                        val headers = externalSubtitles.firstOrNull { it.url == url }?.headers.orEmpty()
+                        if (sidecarController.startLibassAddonSubtitle(url = url, headers = headers)) {
+                            attachedAddonSubtitleConfig = null
+                            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                                .buildUpon()
+                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                                .build()
+                            return
+                        }
+                    }
                     if (sidecarController.canAttachAddonSubtitleViaSidecar(url, useLibass)) {
                         Logger.d(TAG) { "setSubtitleUri: using buffer-preserving sidecar for url=${url.redactedForLogs()}" }
                         val headers = externalSubtitles.firstOrNull { it.url == url }?.headers.orEmpty()
@@ -1262,14 +1286,16 @@ private fun LibmpvPlayerSurface(
     val sanitizedSourceHeaders = remember(sourceHeaders) {
         sanitizePlaybackHeaders(sourceHeaders)
     }
+    var playerViewRef by remember { mutableStateOf<NuvioLibmpvView?>(null) }
     val autoSyncCoordinator = rememberLibmpvAutoSyncCoordinator( // AutoSync hook
         scope = coroutineScope,
         sourceUrl = sourceUrl,
         sourceHeaders = sanitizedSourceHeaders,
         externalSubtitles = externalSubtitles,
         preferredSubtitleLanguage = preferredSubtitleLanguage,
+        getMpvHost = { playerViewRef },
+        onSubtitleDelayChanged = { delayMs -> playerViewRef?.setSubtitleDelayMs(delayMs) },
     )
-    var playerViewRef by remember { mutableStateOf<NuvioLibmpvView?>(null) }
     val nowPlayingController = remember(context, playerViewRef) {
         playerViewRef?.let { view ->
             AndroidPlayerNowPlayingController(
@@ -1576,7 +1602,7 @@ private class NuvioLibmpvView(
     private val hardwareDecodingEnabled: Boolean,
     private val yuv420pEnabled: Boolean,
     attrs: AttributeSet? = null,
-) : BaseMPVView(context, attrs) {
+) : BaseMPVView(context, attrs), MpvAudioSyncHost {
     private val mpvDispatcher = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "NuvioLibmpv").apply { isDaemon = true }
     }.asCoroutineDispatcher()
@@ -2061,6 +2087,116 @@ private class NuvioLibmpvView(
                 }
                 .mapNotNull { node -> node.nodeInt("id") }
                 .forEach { id -> mpv.command("sub-remove", id.toString()) }
+        }
+    }
+
+    override fun currentPlaybackSnapshot(): PlayerPlaybackSnapshot = latestSnapshot
+
+    override fun selectedAudioLanguage(): String? =
+        latestAudioTracks.firstOrNull { it.isSelected }?.language
+
+    fun setSubtitleDelayMs(delayMs: Int) {
+        executeMpv {
+            mpv.setPropertyDouble(
+                "sub-delay",
+                delayMs.coerceIn(SUBTITLE_DELAY_MIN_MS, SUBTITLE_DELAY_MAX_MS) / 1000.0,
+            )
+        }
+    }
+
+    /**
+     * Adds [path] (a retimed copy of a subtitle) as a new external track and selects it, then
+     * removes [replaceTrackId], an earlier copy, so repeated retiming doesn't pile up tracks.
+     * Returns the new track's id, or null when it could not be added.
+     */
+    override suspend fun replaceAudioSyncSubtitle(
+        replacedUrl: String?,
+        path: String,
+        title: String?,
+        language: String?,
+        replaceTrackId: Int?,
+    ): Int? {
+        if (released.get() || path.isBlank()) return null
+        return withContext(mpvDispatcher) {
+            if (released.get()) return@withContext null
+            runCatching {
+                fun externalSubtitleTracks() = mpv.getPropertyNode("track-list")?.asArray()?.toList().orEmpty()
+                    .filter { node -> node.nodeString("type") == "sub" && node.nodeBoolean("external") == true }
+
+                val wasPaused = mpv.getPropertyBoolean("pause") ?: false
+                val replacedSource = replacedUrl?.toMpvSource()
+                val replaced = replacedSource?.let { source ->
+                    externalSubtitleTracks()
+                        .lastOrNull { node -> node.nodeString("external-filename") == source }
+                }
+                val safeTitle = title?.takeIf { it.isNotBlank() }
+                    ?: replaced?.let { node ->
+                        node.nodeString("title") ?: node.nodeString("external-filename")?.substringAfterLast('/')
+                    }
+                val safeLanguage = language?.takeIf { it.isNotBlank() } ?: replaced?.nodeString("lang")
+                when {
+                    safeTitle != null && safeLanguage != null ->
+                        mpv.command("sub-add", path, "select", safeTitle, safeLanguage)
+                    safeTitle != null -> mpv.command("sub-add", path, "select", safeTitle)
+                    else -> mpv.command("sub-add", path, "select")
+                }
+                mpv.setPropertyBoolean("sub-visibility", !styledSubtitleVisible)
+                val added = mpv.getPropertyString("sid")?.toIntOrNull()
+                if (replaceTrackId != null && replaceTrackId != added) {
+                    runCatching { mpv.command("sub-remove", replaceTrackId.toString()) }
+                }
+                // Drop the original URL track so libmpv's track-list doesn't show a duplicate entry.
+                if (replacedSource != null) {
+                    externalSubtitleTracks()
+                        .filter { node ->
+                            val id = node.nodeInt("id") ?: return@filter false
+                            val filename = node.nodeString("external-filename") ?: return@filter false
+                            id != added && filename == replacedSource
+                        }
+                        .mapNotNull { node -> node.nodeInt("id") }
+                        .forEach { id -> runCatching { mpv.command("sub-remove", id.toString()) } }
+                }
+                if (!wasPaused) mpv.setPropertyBoolean("pause", false)
+                latestAudioTracks = extractLibmpvTracks(context, type = "audio")
+                latestSubtitleTracks = extractLibmpvTracks(context, type = "sub")
+                updateStyledSubtitle()
+                added
+            }.getOrElse {
+                Logger.w(TAG) { "Failed to replace audio-synced external subtitle: ${it.message}" }
+                null
+            }
+        }
+    }
+
+    override suspend fun restoreOriginalAudioSyncSubtitle(
+        trackId: Int,
+        originalUrl: String?,
+        title: String?,
+        language: String?,
+    ) {
+        if (released.get()) return
+        withContext(mpvDispatcher) {
+            if (released.get()) return@withContext
+            runCatching {
+                if (originalUrl != null && mpv.getPropertyString("sid")?.toIntOrNull() == trackId) {
+                    val safeTitle = title?.takeIf { it.isNotBlank() }
+                    val safeLanguage = language?.takeIf { it.isNotBlank() }
+                    val source = originalUrl.toMpvSource()
+                    when {
+                        safeTitle != null && safeLanguage != null ->
+                            mpv.command("sub-add", source, "select", safeTitle, safeLanguage)
+                        safeTitle != null -> mpv.command("sub-add", source, "select", safeTitle)
+                        else -> mpv.command("sub-add", source, "select")
+                    }
+                    mpv.setPropertyBoolean("sub-visibility", !styledSubtitleVisible)
+                }
+                mpv.command("sub-remove", trackId.toString())
+                latestAudioTracks = extractLibmpvTracks(context, type = "audio")
+                latestSubtitleTracks = extractLibmpvTracks(context, type = "sub")
+                updateStyledSubtitle()
+            }.onFailure {
+                Logger.w(TAG) { "Failed to restore original external subtitle: ${it.message}" }
+            }
         }
     }
 
@@ -2707,7 +2843,7 @@ private class SubtitleOffsetRenderersFactory(
         context: Context,
         enableFloatOutput: Boolean,
         enableAudioTrackPlaybackParams: Boolean,
-    ): androidx.media3.exoplayer.audio.AudioSink =
+    ): androidx.media3.exoplayer.audio.AudioSink = AudioSyncTaps.wrapAudioSink(
         androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
@@ -2716,7 +2852,8 @@ private class SubtitleOffsetRenderersFactory(
                     DialogueEnhancementAudioProcessor(audioEnhancementHolder),
                 ),
             )
-            .build()
+            .build(),
+    )
 
     override fun buildTextRenderers(
         context: Context,

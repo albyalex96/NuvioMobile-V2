@@ -62,6 +62,7 @@ import nuvio.composeapp.generated.resources.subtitle_sync_hint
 import nuvio.composeapp.generated.resources.subtitle_sync_lines_count
 import nuvio.composeapp.generated.resources.subtitle_sync_load_earlier
 import nuvio.composeapp.generated.resources.subtitle_sync_load_later
+import nuvio.composeapp.generated.resources.subtitle_sync_panel_title
 import nuvio.composeapp.generated.resources.subtitle_reset_appearance
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
@@ -80,6 +81,7 @@ fun SubtitleStylePanel(
     onAutoSyncCapture: () -> Unit,
     onAutoSyncCueSelected: (SubtitleSyncCue) -> Unit,
     onAutoSyncReload: () -> Unit,
+    onOpenSyncPanel: (() -> Unit)? = null,
 ) {
     val sectionGap = if (isCompact) 12.dp else 16.dp
 
@@ -130,6 +132,12 @@ fun SubtitleStylePanel(
                 label = stringResource(Res.string.compose_player_reset),
                 onClick = onSubtitleDelayReset,
             )
+            onOpenSyncPanel?.let { openSyncPanel ->
+                SubtitleTextAction(
+                    label = stringResource(Res.string.subtitle_sync_panel_title),
+                    onClick = openSyncPanel,
+                )
+            }
         }
 
         SubtitleAppearanceControls(

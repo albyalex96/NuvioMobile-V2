@@ -44,6 +44,10 @@ jobs:
             id: tests
             tasks: ':composeApp:desktopTest --continue'
             apk: ''
+          - name: Android unit tests
+            id: android-tests
+            tasks: ':composeApp:testAndroidHostTest --continue'
+            apk: ''
     env:
       RELEASE_PROPERTIES_BASE64: ${{ secrets.NUVIO_LOCAL_PROPERTIES_BASE64 }}
     steps:

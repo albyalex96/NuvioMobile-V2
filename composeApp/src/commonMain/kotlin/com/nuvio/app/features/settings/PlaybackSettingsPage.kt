@@ -31,6 +31,7 @@ import com.nuvio.app.core.ui.DialogButton
 import com.nuvio.app.core.ui.DialogButtons
 import com.nuvio.app.core.ui.DialogButtonStyle
 import com.nuvio.app.core.ui.DialogOption
+import com.nuvio.app.features.audiosync.audioSubtitleSyncSupported
 import com.nuvio.app.core.ui.DialogSurface
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -723,7 +724,13 @@ private fun PlaybackSettingsSection(
                     AutoSyncPlaybackSettingsRows( // AutoSync hook
                         isTablet = isTablet,
                         enabled = otherSubtitleOptionsEnabled,
-                        preferredSubtitleLanguage = preferredSubtitleLanguage,
+                    )
+                }
+                if (audioSubtitleSyncSupported) {
+                    SettingsGroupDivider(isTablet = isTablet)
+                    AudioSyncPlaybackSettingsRows(
+                        isTablet = isTablet,
+                        enabled = otherSubtitleOptionsEnabled,
                     )
                 }
                 SettingsGroupDivider(isTablet = isTablet)

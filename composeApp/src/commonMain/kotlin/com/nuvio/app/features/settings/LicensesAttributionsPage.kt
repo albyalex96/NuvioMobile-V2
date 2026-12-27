@@ -38,6 +38,7 @@ import com.nuvio.app.features.cloud.TorboxCloudLibraryPosterUrl
 import com.nuvio.app.features.cloud.cloudLibraryDisplayArtworkUrl
 import com.nuvio.app.features.discord.DiscordRpcPlatform
 import com.nuvio.app.features.telegram.TelegramSourceResolver
+import com.nuvio.app.features.audiosync.audioSubtitleSyncSupported
 import com.nuvio.app.features.usenet.UsenetRepository
 import com.nuvio.app.isDesktop
 import com.nuvio.app.isIos
@@ -96,6 +97,7 @@ private const val MpvUrl = "https://github.com/mpv-player/mpv"
 private const val FfmpegPresetsUrl = "https://github.com/bytedeco/javacpp-presets/tree/master/ffmpeg"
 private const val JmdnsUrl = "https://github.com/jmdns/jmdns"
 private const val ApacheLicenseUrl = "https://www.apache.org/licenses/LICENSE-2.0"
+private const val SherpaOnnxUrl = "https://github.com/k2-fsa/sherpa-onnx"
 private const val HazeLicenseUrl = "https://github.com/chrisbanes/haze/blob/1.7.2/LICENSE"
 private const val DnsOverHttpsRfcUrl = "https://datatracker.ietf.org/doc/html/rfc8484"
 private const val OkHttpLicenseUrl = "https://github.com/square/okhttp/blob/master/LICENSE.txt"
@@ -253,6 +255,18 @@ private fun LicensesAttributionsBody(
                         bodyRes = Res.string.settings_licenses_attributions_tdlib_body,
                         licenseRes = Res.string.settings_licenses_attributions_tdlib_license,
                         link = TdLibLicenseUrl,
+                    ),
+                    isTablet = isTablet,
+                )
+            }
+            if (audioSubtitleSyncSupported) {
+                PlainStackDivider()
+                LicenseRow(
+                    item = LicenseItem(
+                        titleRes = Res.string.licenses_attributions_audio_sync_title,
+                        bodyRes = Res.string.licenses_attributions_audio_sync_body,
+                        licenseRes = Res.string.licenses_attributions_audio_sync_license,
+                        link = SherpaOnnxUrl,
                     ),
                     isTablet = isTablet,
                 )

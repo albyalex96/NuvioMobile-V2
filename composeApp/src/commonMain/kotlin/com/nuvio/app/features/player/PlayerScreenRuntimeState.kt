@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.addons.AddonsUiState
+import com.nuvio.app.features.autosync.AutoSyncOverride
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsUiState
 import com.nuvio.app.features.details.MetaScreenSettingsUiState
@@ -273,6 +274,8 @@ internal class PlayerScreenRuntime(
     var audioOutputRoute by mutableStateOf<AudioOutputRoute?>(null)
     var audioAmplificationDb by mutableStateOf(0)
     var subtitleAutoSyncState by mutableStateOf(SubtitleAutoSyncUiState())
+    var subtitleSyncPanel by mutableStateOf<SubtitleSyncPanelState?>(null)
+    val autoSyncOverrides = mutableMapOf<String, AutoSyncOverride>()
 
     var lastSyncedSettingsResizeMode: PlayerResizeMode? = null
     var lastResetPlaybackIdentity: PlaybackKey? = null

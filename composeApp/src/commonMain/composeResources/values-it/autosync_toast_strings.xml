@@ -1,4 +1,31 @@
 <resources>
-    <string name="autosync_toast_no_fit">Sincronizzazione non riuscita: questi sottotitoli non corrispondono a questa versione del video.</string>
     <string name="autosync_label_synced">Sincronizzato automaticamente</string>
+
+    <string name="autosync_status_title">Stato Auto Sync</string>
+    <string name="autosync_status_synced">Sincronizzato</string>
+    <string name="autosync_status_not_needed">Non necessario</string>
+    <string name="autosync_status_in_progress">In corso</string>
+    <string name="autosync_status_no_fit">Potrebbe non corrispondere</string>
+    <string name="autosync_status_no_reference">Nessun sottotitolo incorporato</string>
+    <string name="autosync_status_failed">Non riuscito</string>
+    <string name="autosync_status_disabled">Sincronizzazione automatica disattivata</string>
+    <string name="autosync_status_partial">Sincronizzato in parte</string>
+    <string name="subtitle_sync_panel_title">Sincronizzazione sottotitoli</string>
+    <string name="subtitle_sync_force_audio">Sincronizza con l'audio</string>
+    <string name="subtitle_sync_force_audio_desc">Ignora i sottotitoli incorporati e allinea questo sottotitolo ai dialoghi</string>
+    <string name="subtitle_sync_use_embedded">Sincronizza con i sottotitoli incorporati</string>
+    <string name="subtitle_sync_use_embedded_desc">Torna ai tempi ricavati dai sottotitoli presenti nel video</string>
+    <string name="subtitle_sync_disable">Disattiva la sincronizzazione automatica</string>
+    <string name="subtitle_sync_disable_desc">Mostra questo sottotitolo con i suoi tempi originali</string>
+    <string name="subtitle_sync_enable">Attiva la sincronizzazione automatica</string>
+    <string name="subtitle_sync_enable_desc">Sincronizza di nuovo questo sottotitolo</string>
+    <string name="subtitle_sync_stat_source">Sincronizzato con</string>
+    <string name="subtitle_sync_source_embedded">Sottotitoli incorporati</string>
+    <string name="subtitle_sync_source_audio">Audio</string>
+    <string name="subtitle_sync_stat_offset">Spostamento attuale</string>
+    <string name="subtitle_sync_stat_offset_kept">Spostamento misurato (non applicato)</string>
+    <string name="subtitle_sync_stat_speed">Correzione della velocità</string>
+    <string name="subtitle_sync_stat_segments">Parti con spostamenti diversi</string>
+    <string name="subtitle_sync_stat_coverage">Battute corrispondenti</string>
+    <string name="subtitle_sync_stat_user_delay">Il tuo ritardo</string>
 </resources>

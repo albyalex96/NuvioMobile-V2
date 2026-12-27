@@ -7,6 +7,7 @@ import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.core.logging.StartupSplash
 import android.content.Intent
 import android.content.res.Configuration
+import com.nuvio.app.features.audiosync.AudioSyncFallback
 import com.nuvio.app.features.autosync.AutoSyncPreferencesAndroid
 import android.os.Bundle
 import androidx.activity.compose.setContent
@@ -138,6 +139,7 @@ open class MainActivity : AppCompatActivity() {
             com.nuvio.app.features.telegram.TelegramBootstrap.initialize(applicationContext)
         }
         com.nuvio.app.features.tvremote.TvRemoteBootstrap.initialize(applicationContext)
+        AudioSyncFallback.initialize(applicationContext)
         window.setBackgroundDrawableResource(R.color.nuvio_background)
         pipRemoteActionReceiver = PipRemoteActionReceiver.register(this)
         StartupTrace.mark("Storage init start")

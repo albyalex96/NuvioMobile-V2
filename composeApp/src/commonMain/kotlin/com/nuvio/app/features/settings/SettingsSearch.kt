@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.EmojiEvents
+import com.nuvio.app.features.audiosync.audioSubtitleSyncSupported
 import com.nuvio.app.features.livetv.LiveTvSport
 import com.nuvio.app.features.livetv.LiveTvSportsRemindersRepository
 import com.nuvio.app.features.livetv.LiveTvRecordingsRepository
@@ -1974,15 +1975,10 @@ private fun addAdditionalSearchEntries(
             add(PlaybackSearchRow("subtitle-use-forced", stringResource(Res.string.settings_playback_subtitle_use_forced), stringResource(Res.string.settings_playback_subtitle_use_forced_description)))
             add(PlaybackSearchRow("subtitle-preferred-only", stringResource(Res.string.settings_playback_subtitle_show_preferred_only), stringResource(Res.string.settings_playback_subtitle_show_preferred_only_description)))
             add(PlaybackSearchRow("subtitle-auto-sync", stringResource(Res.string.settings_playback_subtitle_auto_sync), stringResource(Res.string.settings_playback_subtitle_auto_sync_description)))
-            add(
-                PlaybackSearchRow(
-                    "subtitle-auto-sync-mode",
-                    stringResource(Res.string.settings_playback_auto_sync_mode_aggressive),
-                    stringResource(Res.string.settings_playback_auto_sync_mode_aggressive_description) + " " +
-                        stringResource(Res.string.settings_playback_auto_sync_mode_passive) + " " +
-                        stringResource(Res.string.settings_playback_auto_sync_mode_passive_description),
-                ),
-            )
+            if (audioSubtitleSyncSupported) {
+                add(PlaybackSearchRow("subtitle-audio-sync", stringResource(Res.string.audio_sync_setting_title), stringResource(Res.string.audio_sync_setting_description)))
+                add(PlaybackSearchRow("subtitle-audio-sync-sampling", stringResource(Res.string.audio_sync_sampling_title), stringResource(Res.string.audio_sync_sampling_description)))
+            }
             add(
                 PlaybackSearchRow(
                     "subtitle-auto-sync-tolerance",
