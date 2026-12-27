@@ -2342,7 +2342,8 @@ internal fun MainAppContent(
                             title = preview.name,
                             subtitle = posterSubtitle,
                             isWatched = isWatched,
-                            isInLibrary = libraryMembershipLookup.contains(preview.id, preview.type),
+                            isInLibrary = posterActionTarget.libraryItem == null &&
+                                libraryMembershipLookup.contains(preview.id, preview.type),
                             anchor = selectedPosterAnchor,
                             actions = posterActions,
                             hazeState = posterOverlayHazeState,
