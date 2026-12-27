@@ -1065,7 +1065,6 @@ private fun ExoPlayerSurface(
                         sidecarController.stopSidecarAddonSubtitle(clearView = true)
                         val headers = externalSubtitles.firstOrNull { it.url == url }?.headers.orEmpty()
                         if (sidecarController.startLibassAddonSubtitle(url = url, headers = headers)) {
-                            attachedAddonSubtitleConfig = null
                             exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
                                 .buildUpon()
                                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)

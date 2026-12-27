@@ -41,7 +41,9 @@ private fun PlayerScreenRuntime.attachIntegrationSubtitleWithAutoSync(
 
 // Integration files (OpenSubtitles, SubDL) are never alternatives: each check would spend a quota-limited
 // download. With their AutoSync switch on, only the file the user picked is checked.
-private fun List<AddonSubtitle>.toAutoSyncCandidates(): List<AutoSyncSubtitleCandidate> =
+private fun List<AddonSubtitle>.toAutoSyncCandidates(
+    headersByUrl: Map<String, Map<String, String>> = emptyMap(),
+): List<AutoSyncSubtitleCandidate> =
     filter { it.source == AddonSubtitleSource.Addon }.map { subtitle ->
         AutoSyncSubtitleCandidate(
             url = subtitle.url,
