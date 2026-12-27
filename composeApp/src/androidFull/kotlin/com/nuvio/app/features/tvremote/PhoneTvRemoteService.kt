@@ -73,7 +73,11 @@ class PhoneTvRemoteService : Service() {
     private val log = Logger.withTag("PhoneTvRemote")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var client: PhoneTvRemoteClient
-    private lateinit var session: MediaSession
+
+    /** Session of the controls on screen; null while waiting for the TV. */
+    private var currentSession: MediaSession? = null
+    private val session: MediaSession
+        get() = currentSession ?: createSession().also { currentSession = it }
     private var releaseObservation: (() -> Unit)? = null
     private var volumeProvider: VolumeProvider? = null
     private var volumeMax = -1
@@ -104,11 +108,6 @@ class PhoneTvRemoteService : Service() {
         }
         client = active
         createChannels()
-        session = MediaSession(this, "NuvioTvRemote").apply {
-            setCallback(SessionCallback())
-            launchIntent()?.let(::setSessionActivity)
-            isActive = true
-        }
         releaseObservation = client.observe(passive = true)
         screenReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = client.checkNow()
@@ -185,10 +184,7 @@ class PhoneTvRemoteService : Service() {
         releaseObservation?.invoke()
         releaseObservation = null
         artworkJob?.cancel()
-        if (::session.isInitialized) {
-            session.isActive = false
-            session.release()
-        }
+        releaseSession()
         scope.cancel()
         PhoneTvRemoteTileService.requestRefresh(this)
         super.onDestroy()
@@ -208,6 +204,22 @@ class PhoneTvRemoteService : Service() {
 
     // region Rendering
 
+    private fun createSession(): MediaSession = MediaSession(this, "NuvioTvRemote").apply {
+        setCallback(SessionCallback())
+        launchIntent()?.let(::setSessionActivity)
+        isActive = true
+    }
+
+    private fun releaseSession() {
+        currentSession?.run {
+            isActive = false
+            release()
+        }
+        currentSession = null
+        volumeProvider = null
+        volumeMax = -1
+    }
+
     private fun render(state: PhoneTvRemoteUiState) {
         if (stopping) return
         val tv = state.pairedTv
@@ -218,12 +230,16 @@ class PhoneTvRemoteService : Service() {
             return
         }
         val playback = state.playback
+        // The key names the content, not the single playback: once the player is closed, starting
+        // the same title again must open the controls.
+        if (playback == null && (state.connection == PhoneTvRemoteConnection.Connected || state.connection == PhoneTvRemoteConnection.Unreachable)) {
+            dismissedSessionKey = null
+        }
         if (state.shouldAutoDetect && (playback == null || playback.sessionKey == dismissedSessionKey)) {
             renderWaiting(tv)
             return
         }
         waitingFor = null
-        session.isActive = true
         setControlsShown(true)
         idleSinceMs = if (playback == null) idleSinceMs ?: SystemClock.elapsedRealtime() else null
         updateVolume(state.volume)
@@ -237,8 +253,9 @@ class PhoneTvRemoteService : Service() {
         idleSinceMs = null
         setControlsShown(false)
         if (foreground && waitingFor == tv.name) return
-        updateSession(null)
-        session.isActive = false
+        // The next playback gets a new session: some systems do not show again the media controls
+        // of a session they have already hidden.
+        releaseSession()
         waitingFor = tv.name
         postForeground(
             Notification.Builder(this, WAITING_CHANNEL_ID)
@@ -625,7 +642,10 @@ class PhoneTvRemoteService : Service() {
          */
         internal fun shouldStartFor(sessionKey: String?): Boolean {
             if (running) return false
-            if (sessionKey == null) return !dismissedOnline
+            if (sessionKey == null) {
+                dismissedSessionKey = null
+                return !dismissedOnline
+            }
             if (sessionKey == dismissedSessionKey) return false
             dismissedSessionKey = null
             return true

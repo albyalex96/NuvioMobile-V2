@@ -511,6 +511,8 @@ internal class PhoneTvRemoteClientImpl(context: Context) : PhoneTvRemoteClient {
                 }
             }
             if (failures > 0) {
+                // The TV may have restarted: ask for its state at once instead of a long wait.
+                bootId = null
                 val backoff = if (isRelaxed()) {
                     if (powerManager?.isInteractive == false) RELAXED_RETRY_SCREEN_OFF_MS else RELAXED_RETRY_MS
                 } else {
