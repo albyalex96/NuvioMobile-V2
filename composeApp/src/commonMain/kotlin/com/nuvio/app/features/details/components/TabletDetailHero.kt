@@ -396,6 +396,8 @@ private fun TabletHeroMetaRow(meta: MetaDetails, showImdbRating: Boolean) {
     val validImdbRating = meta.imdbRating
         ?.takeIf { showImdbRating }
         ?.takeIf { raw -> raw.toDoubleOrNull()?.let { it > 0.0 } == true }
+    val ratingMedia = remember(meta) { meta.ratingReference() }
+    val ratingState by rememberRatingState(ratingMedia)
     val itemStyle = MaterialTheme.typography.titleSmall.copy(
         fontSize = NuvioTokens.Type.bodyLg,
         fontWeight = FontWeight.Bold,
@@ -427,6 +429,13 @@ private fun TabletHeroMetaRow(meta: MetaDetails, showImdbRating: Boolean) {
                     color = ImdbYellow,
                 )
             }
+        }
+        if (ratingState.isAvailable) {
+            DetailRating(
+                media = ratingMedia,
+                title = meta.name,
+                state = ratingState,
+            )
         }
     }
 }
