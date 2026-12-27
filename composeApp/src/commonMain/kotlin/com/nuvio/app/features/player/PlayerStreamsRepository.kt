@@ -152,6 +152,7 @@ object PlayerStreamsRepository {
             videoId = videoId,
             season = season,
             episode = episode,
+            parentMetaId = null,
             forceRefresh = false,
             stateFlow = state,
             requestKeyHolder = { requestKey },

@@ -379,7 +379,6 @@ internal fun StreamDestination(
                     contentLanguage = resolveLaunchContentLanguage(cached.contentLanguage),
                     sourceFilename = prepared.behaviorHints.filename,
                     stream = prepared,
-                    sourceAutoSelected = true,
                 )
                 if (playerSettings.externalPlayerEnabled) {
                     openExternalPlayback(playerLaunch)
