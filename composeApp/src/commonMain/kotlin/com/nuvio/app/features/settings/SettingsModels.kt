@@ -183,11 +183,6 @@ internal enum class SettingsPage(
         category = SettingsCategory.General,
         parentPage = ContentDiscovery,
     ),
-    MediaServers(
-        titleRes = Res.string.compose_settings_page_media_servers,
-        category = SettingsCategory.General,
-        parentPage = Integrations,
-    ),
     Cloudstream(
         titleRes = Res.string.compose_settings_page_cloudstream,
         category = SettingsCategory.General,
@@ -197,11 +192,6 @@ internal enum class SettingsPage(
         titleRes = Res.string.compose_settings_page_top10,
         category = SettingsCategory.General,
         parentPage = ContentDiscovery,
-    ),
-    MediaServer(
-        titleRes = Res.string.compose_settings_page_media_server,
-        category = SettingsCategory.General,
-        parentPage = MediaServers,
     ),
     Homescreen(
         titleRes = Res.string.compose_settings_page_homescreen,
@@ -217,6 +207,16 @@ internal enum class SettingsPage(
         titleRes = Res.string.compose_settings_page_integrations,
         category = SettingsCategory.General,
         parentPage = Root,
+    ),
+    MediaServers(
+        titleRes = Res.string.compose_settings_page_media_servers,
+        category = SettingsCategory.General,
+        parentPage = Integrations,
+    ),
+    MediaServer(
+        titleRes = Res.string.compose_settings_page_media_server,
+        category = SettingsCategory.General,
+        parentPage = MediaServers,
     ),
     TmdbEnrichment(
         titleRes = Res.string.compose_settings_page_tmdb_enrichment,
