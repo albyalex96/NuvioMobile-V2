@@ -34,6 +34,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.NuvioActionLabel
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioToastController
@@ -50,6 +51,8 @@ import nuvio.composeapp.generated.resources.layout_catalog_type
 import nuvio.composeapp.generated.resources.layout_catalog_type_sub
 import nuvio.composeapp.generated.resources.settings_homescreen_empty_message
 import nuvio.composeapp.generated.resources.settings_homescreen_empty_title
+import nuvio.composeapp.generated.resources.settings_homescreen_follow_addons_order
+import nuvio.composeapp.generated.resources.settings_homescreen_follow_addons_order_description
 import nuvio.composeapp.generated.resources.settings_homescreen_keep_home_focused
 import nuvio.composeapp.generated.resources.settings_homescreen_limit_reached
 import nuvio.composeapp.generated.resources.settings_homescreen_load_failed_title
@@ -135,6 +138,20 @@ internal fun LazyListScope.homescreenSettingsContent(
                     selectedHeroSourceCount = selectedHeroSourceCount,
                     expanded = heroSourcesExpanded,
                     onExpandedChange = { heroSourcesExpanded = it },
+                )
+            }
+        }
+    }
+    if (items.isNotEmpty()) {
+        item {
+            val uiState by HomeCatalogSettingsRepository.uiState.collectAsStateWithLifecycle()
+            SettingsGroup(isTablet = isTablet) {
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_homescreen_follow_addons_order),
+                    description = stringResource(Res.string.settings_homescreen_follow_addons_order_description),
+                    checked = uiState.followAddonsOrder,
+                    isTablet = isTablet,
+                    onCheckedChange = HomeCatalogSettingsRepository::setFollowAddonsOrder,
                 )
             }
         }
@@ -344,7 +361,7 @@ private fun HomescreenCatalogList(
                 ReorderableItem(
                     reorderableLazyListState,
                     key = item.key,
-                    enabled = !item.isPinnedToTop,
+                    enabled = !item.isPinnedToTop && item.canReorder,
                 ) { isDragging ->
                     val elevation by animateDpAsState(if (isDragging) 4.dp else 0.dp)
 

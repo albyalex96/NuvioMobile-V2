@@ -2967,4 +2967,6 @@
     <string name="library_watched_filter_unwatched">Non visti</string>
     <string name="cd_in_library">In libreria</string>
     <string name="settings_poster_show_library_badge">Mostra il badge \"In libreria\"</string>
+    <string name="settings_homescreen_follow_addons_order">Segui l'ordine degli addon</string>
+    <string name="settings_homescreen_follow_addons_order_description">I cataloghi seguono l'ordine degli addon installati. Le collezioni si possono ancora spostare.</string>
 </resources>

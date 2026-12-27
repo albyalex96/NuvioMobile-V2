@@ -2989,4 +2989,6 @@
     <string name="live_tv_recording_converting">Converting to MP4/MKV… %1$d%</string>
     <string name="live_tv_recordings_convert_title">Convert to MP4/MKV</string>
     <string name="live_tv_recordings_convert_description">At the end the recording is converted without re-encoding to MP4 (MKV when the codecs need it), like the downloads, and the .ts is deleted. If the conversion fails, the .ts file is kept.</string>
+    <string name="settings_homescreen_follow_addons_order">Follow addons order</string>
+    <string name="settings_homescreen_follow_addons_order_description">Catalogs follow the addon order and each addon's manifest. Collections can still be moved between addons.</string>
 </resources>

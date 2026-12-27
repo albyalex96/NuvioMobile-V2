@@ -1178,6 +1178,7 @@ internal fun settingsSearchEntries(
         PlaybackSearchRow("home-hide-unreleased", stringResource(Res.string.layout_hide_unreleased), stringResource(Res.string.layout_hide_unreleased_sub)),
         PlaybackSearchRow("home-hero-sources", stringResource(Res.string.settings_homescreen_section_hero_sources)),
         PlaybackSearchRow("home-catalogs", stringResource(Res.string.settings_homescreen_section_catalogs)),
+        PlaybackSearchRow("home-follow-addons-order", stringResource(Res.string.settings_homescreen_follow_addons_order), stringResource(Res.string.settings_homescreen_follow_addons_order_description)),
     ).forEach { row ->
         addRow(
             page = SettingsPage.Homescreen,
