@@ -6,6 +6,7 @@ import nuvio.composeapp.generated.resources.settings_playback_post_play_recommen
 import nuvio.composeapp.generated.resources.settings_playback_post_play_recommendations
 import com.nuvio.app.features.player.MAX_POST_PLAY_MOVIE_THRESHOLD_PERCENT
 import com.nuvio.app.features.player.MIN_POST_PLAY_MOVIE_THRESHOLD_PERCENT
+import com.nuvio.app.isDesktop
 import com.nuvio.app.core.build.AppFeaturePolicy
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
