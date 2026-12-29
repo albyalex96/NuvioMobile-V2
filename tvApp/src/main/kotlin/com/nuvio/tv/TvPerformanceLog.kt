@@ -81,11 +81,17 @@ internal object TvPerformanceLog {
 
     private fun reportCompilation(context: Context) {
         runCatching {
+            val profileInApk = runCatching { context.assets.open("dexopt/baseline.prof").use { it.read() >= 0 } }
+                .getOrDefault(false)
             val status = ProfileVerifier.writeProfileVerification(context)
             log.i {
-                "Compilation: compiled=${status.isCompiledWithProfile} " +
-                    "queued=${status.hasProfileEnqueuedForCompilation()} " +
-                    "code=${status.profileInstallResultCode} device=${Build.MODEL} api=${Build.VERSION.SDK_INT}"
+                // Android 11 does not let an app read its own status.
+                val state = if (Build.VERSION.SDK_INT == Build.VERSION_CODES.R) {
+                    "unknown"
+                } else {
+                    "compiled=${status.isCompiledWithProfile} queued=${status.hasProfileEnqueuedForCompilation()}"
+                }
+                "Compilation: $state profileInApk=$profileInApk device=${Build.MODEL} api=${Build.VERSION.SDK_INT}"
             }
         }.onFailure { log.w { "Compilation status not available: ${it.message}" } }
     }
