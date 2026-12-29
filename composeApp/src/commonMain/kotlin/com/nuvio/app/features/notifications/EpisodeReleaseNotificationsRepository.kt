@@ -433,10 +433,9 @@ object EpisodeReleaseNotificationsRepository {
 
     private suspend fun buildRequestsForShow(trackedShow: TrackedFollowedShow): List<EpisodeReleaseNotificationRequest> {
         val meta = runCatching {
-            MetaDetailsRepository.fetch(
+            MetaDetailsRepository.fetchForBackground(
                 type = trackedShow.contentType,
                 id = trackedShow.contentId,
-                cacheResult = false,
             )
         }.onFailure { error ->
             log.w { "Failed to resolve metadata for ${trackedShow.contentType}:${trackedShow.contentId}: ${error.message}" }

@@ -77,13 +77,18 @@ fun MetaDetails.releasedEpisodesForSeason(
 fun MetaDetails.hasWatchedAllMainSeasonEpisodes(
     todayIsoDate: String,
     isEpisodeWatched: (MetaVideo) -> Boolean,
-): Boolean = domainHasWatchedAllMainSeasonEpisodes(
-    episodes = sortedPlayableEpisodes().map(MetaVideo::toDomainReleasedEpisode),
-    todayIsoDate = todayIsoDate,
-    isEpisodeWatched = { domainEpisode ->
-        sortedPlayableEpisodes().firstOrNull { episode -> episode.id == domainEpisode.videoId }?.let(isEpisodeWatched) == true
-    },
-)
+): Boolean {
+    // Sorted once: doing it again for every episode made long series very slow to check.
+    val episodes = sortedPlayableEpisodes()
+    val episodesById = episodes.asReversed().associateBy(MetaVideo::id)
+    return domainHasWatchedAllMainSeasonEpisodes(
+        episodes = episodes.map(MetaVideo::toDomainReleasedEpisode),
+        todayIsoDate = todayIsoDate,
+        isEpisodeWatched = { domainEpisode ->
+            episodesById[domainEpisode.videoId]?.let(isEpisodeWatched) == true
+        },
+    )
+}
 
 fun MetaDetails.episodePlaybackId(video: MetaVideo): String =
     buildPlaybackVideoId(

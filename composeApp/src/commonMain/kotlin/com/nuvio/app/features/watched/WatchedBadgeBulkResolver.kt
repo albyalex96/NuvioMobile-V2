@@ -50,6 +50,9 @@ suspend fun resolveWatchedBadgesBulk(
     // provider alternate IDs (e.g. Simkl anime alternate MAL/Kitsu keys).
     val watchedKeys = WatchedRepository.uiState.value.watchedKeys
 
+    // One lookup per episode instead of scanning the whole progress for each of them.
+    val completedVideoIds = progressEntries.filter { it.isEffectivelyCompleted }.mapTo(hashSetOf()) { it.videoId }
+
     log.i { "Bulk badge resolution starting: ${touchedSeriesIds.size} series candidates" }
 
     val semaphore = Semaphore(BADGE_RESOLUTION_CONCURRENCY)
@@ -59,7 +62,7 @@ suspend fun resolveWatchedBadgesBulk(
     for (contentId in touchedSeriesIds) {
         semaphore.withPermit {
             val meta = try {
-                MetaDetailsRepository.fetch(type = "series", id = contentId, cacheResult = false)
+                MetaDetailsRepository.fetchForBackground(type = "series", id = contentId)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
@@ -84,9 +87,7 @@ suspend fun resolveWatchedBadgesBulk(
                     },
                     isEpisodeCompleted = { episode ->
                         val playbackId = meta.episodePlaybackId(episode)
-                        progressEntries.any { entry ->
-                            entry.videoId == playbackId && entry.isEffectivelyCompleted
-                        }
+                        playbackId in completedVideoIds
                     },
                 )
                 resolvedStates[watchedItemKey(meta.type, meta.id)] = isFullyWatched

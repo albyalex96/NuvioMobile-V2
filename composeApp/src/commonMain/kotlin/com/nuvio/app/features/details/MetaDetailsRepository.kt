@@ -26,6 +26,7 @@ import com.nuvio.app.features.servers.message
 import com.nuvio.app.features.servers.serverFailure
 import com.nuvio.app.features.tmdb.TmdbMetadataService
 import com.nuvio.app.features.tmdb.TmdbService
+import com.nuvio.app.features.tmdb.TmdbSettings
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
 import com.nuvio.app.features.trakt.TraktAuthRepository
 import com.nuvio.app.features.trakt.TraktConnectionMode
@@ -34,19 +35,27 @@ import com.nuvio.app.features.trakt.MoreLikeThisSourcePreference
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.trakt.shouldUseTraktMoreLikeThis
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
+import com.nuvio.app.features.watchprogress.WatchProgressClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
+import kotlin.concurrent.Volatile
 
 object MetaDetailsRepository {
     private data class CachedMetaEntry(
@@ -61,6 +70,25 @@ object MetaDetailsRepository {
     val uiState: StateFlow<MetaDetailsUiState> = _uiState.asStateFlow()
     private var activeRequestKey: String? = null
     private val cachedMetaByRequestKey = mutableMapOf<String, CachedMetaEntry>()
+
+    /** What the background metadata was read with: any change makes the kept copies stale. */
+    private data class BackgroundMetaSource(
+        val generation: Int,
+        val addonUrls: List<String>,
+        val tmdbSettings: TmdbSettings,
+    )
+
+    private class BackgroundMetaEntry(val source: BackgroundMetaSource, val fetchedAtEpochMs: Long, val meta: MetaDetails)
+
+    private class BackgroundMetaRequest(val source: BackgroundMetaSource, val result: Deferred<MetaDetails?>)
+
+    private val backgroundMutex = Mutex()
+    private val backgroundSlots = Semaphore(BACKGROUND_FETCH_CONCURRENCY)
+    private val backgroundMetaByRequestKey = linkedMapOf<String, BackgroundMetaEntry>()
+    private val backgroundRequests = mutableMapOf<String, BackgroundMetaRequest>()
+
+    @Volatile
+    private var backgroundGeneration = 0
 
     fun load(type: String, id: String) {
         log.d { "load() called — type=$type id=$id" }
@@ -213,6 +241,7 @@ object MetaDetailsRepository {
 
     fun clear() {
         activeRequestKey = null
+        backgroundGeneration++
         cachedMetaByRequestKey.clear()
         _uiState.value = MetaDetailsUiState()
     }
@@ -253,6 +282,87 @@ object MetaDetailsRepository {
             }
         }
     }
+
+    /**
+     * Metadata for the jobs nobody is looking at (watched badges, release notifications): a light
+     * copy kept for a while and shared between them. The request survives its caller, so a pass
+     * interrupted and started again resumes instead of downloading every title from scratch, and
+     * only a few titles load at once, leaving the network and the CPU to what is on screen.
+     */
+    suspend fun fetchForBackground(type: String, id: String): MetaDetails? {
+        val requestKey = "$type:$id"
+        cachedMetaByRequestKey[requestKey]?.let { return it.baseMeta }
+        val source = backgroundMetaSource()
+        val request = backgroundMutex.withLock {
+            backgroundMetaByRequestKey[requestKey]
+                ?.takeIf { entry ->
+                    entry.source == source &&
+                        WatchProgressClock.nowEpochMs() - entry.fetchedAtEpochMs < BACKGROUND_META_TTL_MS
+                }
+                ?.let { entry -> return entry.meta }
+            backgroundRequests[requestKey]?.takeIf { it.source == source && it.result.isActive }
+                ?: BackgroundMetaRequest(
+                    source = source,
+                    result = scope.async(Dispatchers.Default) { loadBackgroundMeta(requestKey, type, id, source) },
+                ).also { backgroundRequests[requestKey] = it }
+        }
+        return request.result.await()
+    }
+
+    private suspend fun loadBackgroundMeta(
+        requestKey: String,
+        type: String,
+        id: String,
+        source: BackgroundMetaSource,
+    ): MetaDetails? {
+        val meta = try {
+            backgroundSlots.withPermit { fetch(type = type, id = id, cacheResult = false) }?.forBackgroundJobs()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            log.w { "Background metadata failed for $requestKey: ${error.message}" }
+            null
+        }
+        val isCurrent = backgroundMetaSource() == source
+        backgroundMutex.withLock {
+            if (backgroundRequests[requestKey]?.source == source) backgroundRequests.remove(requestKey)
+            if (meta != null && isCurrent) {
+                backgroundMetaByRequestKey.entries.removeAll { (_, entry) -> entry.source != source }
+                backgroundMetaByRequestKey.remove(requestKey)
+                while (backgroundMetaByRequestKey.size >= BACKGROUND_META_MAX_ENTRIES) {
+                    backgroundMetaByRequestKey.remove(backgroundMetaByRequestKey.keys.first())
+                }
+                backgroundMetaByRequestKey[requestKey] = BackgroundMetaEntry(
+                    source = source,
+                    fetchedAtEpochMs = WatchProgressClock.nowEpochMs(),
+                    meta = meta,
+                )
+            }
+        }
+        return meta
+    }
+
+    private fun backgroundMetaSource(): BackgroundMetaSource = BackgroundMetaSource(
+        generation = backgroundGeneration,
+        addonUrls = AddonRepository.uiState.value.addons.enabledAddons().mapNotNull { it.manifest?.transportUrl },
+        tmdbSettings = TmdbSettingsRepository.snapshot(),
+    )
+
+    /** Without what only the detail page shows: dozens of these stay in memory. */
+    private fun MetaDetails.forBackgroundJobs(): MetaDetails = copy(
+        description = null,
+        externalRatings = emptyList(),
+        cast = emptyList(),
+        productionCompanies = emptyList(),
+        networks = emptyList(),
+        moreLikeThis = emptyList(),
+        collectionItems = emptyList(),
+        trailers = emptyList(),
+        backdropImages = emptyList(),
+        posterImages = emptyList(),
+        links = emptyList(),
+        videos = videos.map { video -> video.copy(overview = null, streams = emptyList()) },
+    )
 
     private fun loadServerMeta(requestKey: String, ref: ServerItemRef) {
         if (_uiState.value.isLoading && activeRequestKey == requestKey) return
@@ -323,6 +433,9 @@ object MetaDetailsRepository {
     private const val TMDB_ENRICH_TIMEOUT_MS = 5_000L
     private const val MDBLIST_ENRICH_TIMEOUT_MS = 5_000L
     private const val MAL_ENRICH_TIMEOUT_MS = 4_000L
+    private const val BACKGROUND_FETCH_CONCURRENCY = 2
+    private const val BACKGROUND_META_MAX_ENTRIES = 150
+    private const val BACKGROUND_META_TTL_MS = 60 * 60 * 1_000L
 
     private suspend fun tryFetchMeta(
         manifest: AddonManifest,
@@ -341,7 +454,7 @@ object MetaDetailsRepository {
             TmdbSettingsRepository.ensureLoaded()
             log.d { "Fetching meta from: $url" }
             val payload = fetchAddonResponseText(url)
-            log.d { "Raw payload length=${payload.length}, first 500 chars: ${payload.take(500)}" }
+            log.d { "Raw payload length=${payload.length}" }
             val result = MetaDetailsParser.parse(payload)
             val tmdbEnriched = withTimeoutOrNull(TMDB_ENRICH_TIMEOUT_MS) {
                 TmdbMetadataService.enrichMeta(
