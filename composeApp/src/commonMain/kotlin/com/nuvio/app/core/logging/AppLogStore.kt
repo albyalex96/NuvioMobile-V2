@@ -1,5 +1,7 @@
 package com.nuvio.app.core.logging
 
+import kotlinx.coroutines.withTimeoutOrNull
+import com.nuvio.app.tv.TvAppRuntime
 import kotlin.concurrent.Volatile
 import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
@@ -29,6 +31,7 @@ object AppLogStore {
     internal const val MAX_ENTRIES = 20_000
     internal const val MAX_MESSAGE_CHARS = 8_000
     private const val PUBLISH_INTERVAL_MS = 300L
+    private const val STARTUP_WAIT_MS = 20_000L
     private const val COMPACT_INTERVAL_MS = 15L * 60L * 1000L
     private const val COMPACT_PRUNED_THRESHOLD = 2_000
     private const val SYSTEM_IMPORT_DEDUP_WINDOW_MS = 2_000L
@@ -75,6 +78,12 @@ object AppLogStore {
             // with the logger off the app does no log file work at startup.
             combine(captureState, _entries.subscriptionCount) { capture, subscribers -> capture || subscribers > 0 }
                 .first { it }
+            // Installed by the Application: the activity, started right after, says whether this is the TV app.
+            delay(1_000L)
+            if (TvAppRuntime.isTvApp) {
+                // TV boxes are slow and still busy opening the home: the lines wait in the queue.
+                withTimeoutOrNull(STARTUP_WAIT_MS) { StartupSplash.releasedState.first { it } }
+            }
             loadPersisted()
             launch {
                 // The viewer opened after changes made while nobody was looking: publish them now.
@@ -198,15 +207,14 @@ object AppLogStore {
     private fun loadPersisted() {
         val now = nowEpochMs()
         val stored = runCatching { AppLogFileStorage.readText() }.getOrNull().orEmpty()
-        val decoded = stored.lineSequence()
-            .filter { it.isNotBlank() }
+        val lines = stored.lineSequence().filter { it.isNotBlank() }.toList()
+        val decoded = lines
             .mapNotNull { line -> runCatching { json.decodeFromString(AppLogEntry.serializer(), line) }.getOrNull() }
-            .toList()
         buffer.addAll(decoded)
         nextId = (decoded.maxOfOrNull { it.id } ?: 0L) + 1L
         prune(now)
-        // Always compact on start: drops expired lines and any line corrupted by a crash mid-write.
-        rewriteFile(now)
+        // Compact on start only to drop expired lines or a line corrupted by a crash mid-write.
+        if (prunedSinceCompaction > 0 || decoded.size != lines.size) rewriteFile(now) else lastCompactionMs = now
         _entries.value = buffer.toList()
     }
 

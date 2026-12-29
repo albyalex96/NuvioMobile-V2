@@ -28,8 +28,14 @@ class TvActivity : MainActivity() {
         // Replaces the phone content set by MainActivity: the view is not attached yet,
         // so the phone UI is never composed.
         setContent { TvApp() }
+        TvPerformanceLog.start(this)
         // A recreated activity already handled its launch intent.
         if (savedInstanceState == null) TvVoiceSearchIntents.handle(intent)
+    }
+
+    override fun onDestroy() {
+        TvPerformanceLog.stop(this)
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {

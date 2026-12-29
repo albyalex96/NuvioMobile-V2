@@ -238,9 +238,7 @@ object WatchedRepository {
         val payload = WatchedStorage.loadPayload(profileId).orEmpty().trim()
         if (payload.isNotEmpty()) {
             val storedPayload = if (shouldRestoreWatchedPayload(payload.length)) {
-                runCatching {
-                    json.decodeFromString<StoredWatchedPayload>(payload)
-                }.getOrDefault(StoredWatchedPayload())
+                StoredProgressPrewarm.watched.decode(payload)
             } else {
                 WatchedStorage.savePayload(profileId, "")
                 StoredWatchedPayload()

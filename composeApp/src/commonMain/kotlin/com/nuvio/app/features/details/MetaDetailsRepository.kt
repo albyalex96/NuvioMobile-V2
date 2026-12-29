@@ -3,6 +3,7 @@ package com.nuvio.app.features.details
 import com.nuvio.app.features.home.MetaPreview
 
 import co.touchlab.kermit.Logger
+import com.nuvio.app.core.logging.StartupSplash
 import com.nuvio.app.features.addons.AddonManifest
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.buildAddonResourceUrl
@@ -38,10 +39,12 @@ import com.nuvio.app.features.watchprogress.CurrentDateProvider
 import com.nuvio.app.features.watchprogress.WatchProgressClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -89,6 +92,12 @@ object MetaDetailsRepository {
 
     @Volatile
     private var backgroundGeneration = 0
+
+    /** Completes once the home has been on screen for a while: background jobs never slow the startup. */
+    private val backgroundStart = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
+        withTimeoutOrNull(BACKGROUND_START_MAX_WAIT_MS) { StartupSplash.releasedState.first { it } }
+        delay(BACKGROUND_START_DELAY_MS)
+    }
 
     fun load(type: String, id: String) {
         log.d { "load() called — type=$type id=$id" }
@@ -246,7 +255,12 @@ object MetaDetailsRepository {
         _uiState.value = MetaDetailsUiState()
     }
 
-    suspend fun fetch(type: String, id: String, cacheResult: Boolean = true): MetaDetails? {
+    suspend fun fetch(
+        type: String,
+        id: String,
+        cacheResult: Boolean = true,
+        timeoutMs: Long = FETCH_TIMEOUT_MS,
+    ): MetaDetails? {
         val requestKey = "$type:$id"
         cachedMetaByRequestKey[requestKey]?.let { return it.baseMeta }
         ServerItemRef.parse(id)?.let { ref ->
@@ -265,7 +279,7 @@ object MetaDetailsRepository {
         val manifests = findReadyMetaManifests(type = type, id = metaLookupId)
 
         for (manifest in manifests) {
-            val result = withTimeoutOrNull(FETCH_TIMEOUT_MS) {
+            val result = withTimeoutOrNull(timeoutMs) {
                 tryFetchMeta(manifest, type, metaLookupId, includeMdbList = false)
             }
             if (result != null) {
@@ -316,7 +330,10 @@ object MetaDetailsRepository {
         source: BackgroundMetaSource,
     ): MetaDetails? {
         val meta = try {
-            backgroundSlots.withPermit { fetch(type = type, id = id, cacheResult = false) }?.forBackgroundJobs()
+            backgroundStart.await()
+            backgroundSlots.withPermit {
+                fetch(type = type, id = id, cacheResult = false, timeoutMs = BACKGROUND_FETCH_TIMEOUT_MS)
+            }?.forBackgroundJobs()
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
@@ -434,6 +451,10 @@ object MetaDetailsRepository {
     private const val MDBLIST_ENRICH_TIMEOUT_MS = 5_000L
     private const val MAL_ENRICH_TIMEOUT_MS = 4_000L
     private const val BACKGROUND_FETCH_CONCURRENCY = 2
+    /** Longer than the TMDB limit, so a slow title keeps its addon data instead of being lost. */
+    private const val BACKGROUND_FETCH_TIMEOUT_MS = 15_000L
+    private const val BACKGROUND_START_MAX_WAIT_MS = 60_000L
+    private const val BACKGROUND_START_DELAY_MS = 20_000L
     private const val BACKGROUND_META_MAX_ENTRIES = 150
     private const val BACKGROUND_META_TTL_MS = 60 * 60 * 1_000L
 

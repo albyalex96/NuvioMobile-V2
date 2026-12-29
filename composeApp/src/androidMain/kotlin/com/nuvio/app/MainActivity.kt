@@ -97,6 +97,7 @@ import com.nuvio.app.features.streams.BingeGroupCacheStorage
 import com.nuvio.app.features.watchprogress.ContinueWatchingEnrichmentStorage
 import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesStorage
 import com.nuvio.app.features.watchprogress.ResumePromptStorage
+import com.nuvio.app.features.watched.StoredProgressPrewarm
 import com.nuvio.app.features.watchprogress.WatchProgressStorage
 import com.nuvio.app.core.logging.StartupTrace
 
@@ -229,6 +230,10 @@ open class MainActivity : AppCompatActivity() {
             runCatching { SupabaseProvider.client }
                 .onFailure { Logger.withTag("Startup").w(it) { "Supabase client prewarm failed" } }
         }, "SupabasePrewarm").start()
+        if (savedInstanceState == null) {
+            Thread({ runCatching { StoredProgressPrewarm.prepareWatched() } }, "WatchedPrewarm").start()
+            Thread({ runCatching { StoredProgressPrewarm.prepareProgress() } }, "ProgressPrewarm").start()
+        }
         EpisodeReleaseNotificationPlatform.bindActivity(this)
         // Cast is not needed for the first frame: CastContext and the Play services check are
         // slow, so they start once the home is on screen (a saved session is resumed then).

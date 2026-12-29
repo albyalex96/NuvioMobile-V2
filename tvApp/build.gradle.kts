@@ -180,6 +180,8 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     // Launcher "Watch Next" row (continue watching outside the app).
     implementation("androidx.tvprovider:tvprovider:1.0.0")
+    // Compilation status of the app in the performance log.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     coreLibraryDesugaring(libs.desugar.jdk.libs)
     debugImplementation(libs.compose.uiTooling)
 }
