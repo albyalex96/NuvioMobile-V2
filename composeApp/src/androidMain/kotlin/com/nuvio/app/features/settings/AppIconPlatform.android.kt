@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import com.nuvio.app.tv.TvAppRuntime
 
 internal actual object AppIconPlatform {
     actual val requiresCloseConfirmation: Boolean = true
@@ -18,7 +19,9 @@ internal actual object AppIconPlatform {
     fun initialize(context: Context) {
         val appContext = context.applicationContext
         this.context = appContext
-        restoreDefaultIfNeeded(appContext)
+        // The alternative launcher icons exist only in the phone app: on TV every check would be a
+        // useless system call during the startup.
+        if (!TvAppRuntime.isTvApp) restoreDefaultIfNeeded(appContext)
     }
 
     actual fun currentIconName(): String? {

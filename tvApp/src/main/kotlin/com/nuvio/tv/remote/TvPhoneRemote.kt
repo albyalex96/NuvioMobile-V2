@@ -162,7 +162,8 @@ object TvPhoneRemote {
         _state.update { it.copy(tvName = store.tvName, phones = phones) }
         scope.launch { state.collect { TvRemotePairedPhones.count.value = it.phones.size } }
         log.i { "Phone remote initialized (${phones.size} paired phones)" }
-        if (phones.isNotEmpty()) ensureServer()
+        // In background: binding the socket and starting the server would hold back the first frame.
+        if (phones.isNotEmpty()) scope.launch { if (store.phones().isNotEmpty()) ensureServer() }
     }
 
     /** Opens pairing: a new one-use secret shown as QR for a few minutes. */

@@ -184,6 +184,7 @@ import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.features.watchprogress.buildPlaybackVideoId
 import com.nuvio.app.tv.LocalTvShell
 import com.nuvio.app.tv.buildTvDetailsModel
+import com.nuvio.app.tv.buildTvSeasons
 import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepository
 import com.nuvio.app.features.watching.application.WatchingActions
 import com.nuvio.app.features.watching.application.WatchingState
@@ -1053,10 +1054,15 @@ fun MetaDetailsScreen(
                             fallbackVideoId = video.id,
                         ),
                     ]
+                    // Kept across the progress, library and settings updates that recompose this page.
+                    val tvSeasons = remember(meta.videos, meta.type, hasEpisodes) {
+                        if (hasEpisodes) buildTvSeasons(meta) else emptyList()
+                    }
                     tvShell.details(
                         buildTvDetailsModel(
                             meta = meta,
                             hasEpisodes = hasEpisodes,
+                            seasons = tvSeasons,
                             primaryActionLabel = playButtonLabel,
                             primaryActionEnabled = isPrimaryPlayEnabled,
                             primaryActionSeason = seriesAction?.seasonNumber,

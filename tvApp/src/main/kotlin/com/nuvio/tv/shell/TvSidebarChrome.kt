@@ -1,5 +1,6 @@
 package com.nuvio.tv.shell
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -234,7 +235,9 @@ fun TvSidebarChrome(chrome: TvTabsChrome, content: @Composable () -> Unit) {
     }
 
     val transition = updateTransition(targetState = expanded, label = "tvSidebar")
-    val progress by transition.animateFloat(
+    // Read only while drawing: the animation frames redraw the pill and the panel instead of
+    // recomposing the whole chrome.
+    val progress = transition.animateFloat(
         transitionSpec = {
             if (targetState) {
                 tween(PANEL_IN_MS, easing = FastOutSlowInEasing)
@@ -244,6 +247,8 @@ fun TvSidebarChrome(chrome: TvTabsChrome, content: @Composable () -> Unit) {
         },
         label = "tvSidebarProgress",
     ) { if (it) 1f else 0f }
+    val pillOnScreen by remember(progress) { derivedStateOf { progress.value < 0.98f } }
+    val panelOnScreen by remember(progress) { derivedStateOf { progress.value > 0.01f } }
 
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.nuvio.colors.background)) {
         Box(
@@ -287,7 +292,7 @@ fun TvSidebarChrome(chrome: TvTabsChrome, content: @Composable () -> Unit) {
             content()
         }
 
-        if (showPill && progress < 0.98f) {
+        if (showPill && pillOnScreen) {
             CollapsedSidebarPill(
                 tab = chrome.selectedTab,
                 iconOnly = pillIconOnly,
@@ -297,8 +302,8 @@ fun TvSidebarChrome(chrome: TvTabsChrome, content: @Composable () -> Unit) {
                     .align(Alignment.TopStart)
                     .offset(x = ChromeStart, y = ChromeTop)
                     .graphicsLayer {
-                        alpha = 1f - progress
-                        val scale = 0.9f + 0.1f * (1f - progress)
+                        alpha = 1f - progress.value
+                        val scale = 0.9f + 0.1f * (1f - progress.value)
                         scaleX = scale
                         scaleY = scale
                         transformOrigin = TransformOrigin(0f, 0f)
@@ -358,7 +363,7 @@ fun TvSidebarChrome(chrome: TvTabsChrome, content: @Composable () -> Unit) {
             )
         }
 
-        if (!topBar && (expanded || progress > 0.01f)) {
+        if (!topBar && (expanded || panelOnScreen)) {
             Box(
                 modifier = Modifier
                     .zIndex(2f)
@@ -367,8 +372,8 @@ fun TvSidebarChrome(chrome: TvTabsChrome, content: @Composable () -> Unit) {
                     .fillMaxHeight()
                     .padding(start = ChromeStart, top = ChromeTop, bottom = 12.dp, end = 8.dp)
                     .graphicsLayer {
-                        alpha = progress
-                        val scale = 0.92f + 0.08f * progress
+                        alpha = progress.value
+                        val scale = 0.92f + 0.08f * progress.value
                         scaleX = scale
                         scaleY = scale
                         transformOrigin = TransformOrigin(0f, 0f)

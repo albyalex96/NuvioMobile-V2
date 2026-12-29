@@ -3,8 +3,6 @@ package com.nuvio.tv.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,10 +60,9 @@ fun Modifier.tvFocusable(
     enabled: Boolean = true,
     onFocusChange: ((Boolean) -> Unit)? = null,
 ): Modifier {
-    val interactionSource = remember { MutableInteractionSource() }
     // Focus is read only in the layer and draw blocks (never during composition): moving the
     // focus redraws the old and the new element instead of recomposing them on every D-pad press.
-    val focused = interactionSource.collectIsFocusedAsState()
+    val focused = remember { mutableStateOf(false) }
     // Cards that keep their size on focus (NuvioTV home rows) skip the scale animation and its layer.
     val scales = focusedScale != 1f
     val scale = if (scales) remember { Animatable(1f) } else null
@@ -86,15 +83,14 @@ fun Modifier.tvFocusable(
     val scope = rememberCoroutineScope()
     // OK press tracked here (not by the clickable) when a long click exists: the press must start
     // on this element, and the long click fires on a timer instead of waiting for key repeats.
-    var pressed by remember { mutableStateOf(false) }
-    var longPressFired by remember { mutableStateOf(false) }
-    var longPressJob by remember { mutableStateOf<Job?>(null) }
+    val press = remember { ConfirmPress() }
 
     return this
         .onFocusChanged { state ->
+            focused.value = state.isFocused
             if (!state.hasFocus) {
-                longPressJob?.cancel()
-                pressed = false
+                press.longPressJob?.cancel()
+                press.pressed = false
             }
             onFocusChange?.invoke(state.hasFocus)
         }
@@ -134,23 +130,23 @@ fun Modifier.tvFocusable(
                 }
                 event.key in ConfirmKeys && event.type == KeyEventType.KeyDown -> {
                     if (event.nativeKeyEvent.repeatCount == 0) {
-                        pressed = true
-                        longPressFired = false
-                        longPressJob?.cancel()
-                        longPressJob = scope.launch {
+                        press.pressed = true
+                        press.longPressFired = false
+                        press.longPressJob?.cancel()
+                        press.longPressJob = scope.launch {
                             delay(TV_LONG_PRESS_MS)
-                            longPressFired = true
+                            press.longPressFired = true
                             longClick()
                         }
                     }
                     true
                 }
                 event.key in ConfirmKeys && event.type == KeyEventType.KeyUp -> {
-                    val shortPress = pressed && !longPressFired
-                    longPressJob?.cancel()
-                    longPressJob = null
-                    pressed = false
-                    longPressFired = false
+                    val shortPress = press.pressed && !press.longPressFired
+                    press.longPressJob?.cancel()
+                    press.longPressJob = null
+                    press.pressed = false
+                    press.longPressFired = false
                     if (shortPress && currentEnabled) currentOnClick()
                     true
                 }
@@ -158,11 +154,18 @@ fun Modifier.tvFocusable(
             }
         }
         .clickable(
-            interactionSource = interactionSource,
+            interactionSource = null,
             indication = null,
             enabled = enabled,
             onClick = onClick,
         )
+}
+
+/** OK press in progress on an element; plain fields, because nothing on screen depends on them. */
+private class ConfirmPress {
+    var pressed = false
+    var longPressFired = false
+    var longPressJob: Job? = null
 }
 
 /** Focus ring inside the bounds, like [Modifier.border] with the same width, color and shape. */

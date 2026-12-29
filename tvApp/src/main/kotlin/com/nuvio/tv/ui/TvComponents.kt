@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui
 
+import kotlin.math.ceil
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
 import com.nuvio.app.core.ui.primaryActionContentColor
 import com.nuvio.app.core.ui.primaryActionSurface
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -7,12 +10,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,10 +25,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -180,6 +177,12 @@ fun TvSectionTitle(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/** Cards of a row on screen at once; Compose's own default (2) when the width is not known. */
+private fun visibleCardCount(cardWidth: Dp, screenWidth: Dp): Int {
+    if (cardWidth == Dp.Unspecified || cardWidth <= 0.dp) return 2
+    return ceil((screenWidth - TvDimens.rowPadding) / (cardWidth + TvDimens.rowSpacing)).toInt().coerceIn(2, 10)
+}
+
 /** A titled horizontal row of focusable items that restores the last focused item. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -188,8 +191,14 @@ fun TvContentRow(
     modifier: Modifier = Modifier,
     /** Room kept before the focused card when the row scrolls (see [rememberTvRowBringIntoViewSpec]). */
     focusStartInset: Dp = 0.dp,
+    /** Width of the cards: how many fit on screen, and are prepared before the row scrolls into view. */
+    cardWidth: Dp = Dp.Unspecified,
     content: LazyListScope.() -> Unit,
 ) {
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val prefetchStrategy = remember(cardWidth, screenWidthDp) {
+        LazyListPrefetchStrategy(nestedPrefetchItemCount = visibleCardCount(cardWidth, screenWidthDp.dp))
+    }
     Column(modifier = modifier.fillMaxWidth()) {
         if (!title.isNullOrBlank()) {
             TvSectionTitle(title)
@@ -197,7 +206,7 @@ fun TvContentRow(
         // Provided around the row only: the vertical list keeps its own scrolling.
         CompositionLocalProvider(LocalBringIntoViewSpec provides rememberTvRowBringIntoViewSpec(focusStartInset)) {
             LazyRow(
-                state = rememberLazyListState(),
+                state = rememberLazyListState(prefetchStrategy = prefetchStrategy),
                 contentPadding = PaddingValues(horizontal = TvDimens.rowPadding, vertical = TvDimens.rowVerticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(TvDimens.rowSpacing),
                 modifier = Modifier

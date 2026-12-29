@@ -1,8 +1,6 @@
 package com.nuvio.tv.details
 
-import com.nuvio.app.core.ui.primaryActionContentColor
-import com.nuvio.app.core.ui.primaryActionSurface
-import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -20,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -31,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -64,7 +60,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -111,7 +106,6 @@ import com.nuvio.app.tv.TvPendingDetailAction
 import com.nuvio.app.tv.TvSeason
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.TvContentRow
-import com.nuvio.tv.ui.TvDimens
 import com.nuvio.tv.ui.showsLandscape
 import com.nuvio.tv.settings.rememberTvLayoutSettings
 import com.nuvio.tv.ui.TvRowLandscapeCard
@@ -1042,17 +1036,8 @@ private fun EpisodeCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(metrics.height)
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.2f to Color.Black.copy(alpha = 0.04f),
-                            0.38f to Color.Black.copy(alpha = 0.26f),
-                            0.54f to Color.Black.copy(alpha = 0.56f),
-                            0.7f to Color.Black.copy(alpha = 0.76f),
-                            0.86f to Color.Black.copy(alpha = 0.88f),
-                            1f to Color.Black.copy(alpha = if (focused || expandState.expanded) 0.95f else 0.9f),
-                        ),
-                    ),
+                    // The focus is read while drawing: moving it does not recompose the card.
+                    .episodeScrim { focused || expandState.expanded },
             )
             Column(
                 verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -1075,6 +1060,22 @@ private fun EpisodeCard(
             }
         }
     }
+}
+
+/** Bottom scrim of an episode card, a little darker while [emphasized]; both brushes are built once per size. */
+private fun Modifier.episodeScrim(emphasized: () -> Boolean): Modifier = drawWithCache {
+    fun scrim(bottomAlpha: Float) = Brush.verticalGradient(
+        0f to Color.Transparent,
+        0.2f to Color.Black.copy(alpha = 0.04f),
+        0.38f to Color.Black.copy(alpha = 0.26f),
+        0.54f to Color.Black.copy(alpha = 0.56f),
+        0.7f to Color.Black.copy(alpha = 0.76f),
+        0.86f to Color.Black.copy(alpha = 0.88f),
+        1f to Color.Black.copy(alpha = bottomAlpha),
+    )
+    val normal = scrim(0.9f)
+    val strong = scrim(0.95f)
+    onDrawBehind { drawRect(brush = if (emphasized()) strong else normal) }
 }
 
 /**
@@ -1455,7 +1456,11 @@ private fun PosterRow(
     val settings = rememberTvLayoutSettings()
     val metrics = remember(settings) { settings.cardMetrics() }
     val landscape = settings.showsLandscape(items)
-    TvContentRow(title = title, modifier = Modifier.padding(top = 18.dp)) {
+    TvContentRow(
+        title = title,
+        modifier = Modifier.padding(top = 18.dp),
+        cardWidth = if (landscape) metrics.landscapeWidth else metrics.basePosterWidth,
+    ) {
         items(items, key = MetaPreview::stableKey) { item ->
             if (landscape) {
                 TvRowLandscapeCard(

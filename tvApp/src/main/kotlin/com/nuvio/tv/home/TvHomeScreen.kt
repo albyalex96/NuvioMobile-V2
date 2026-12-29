@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -78,10 +77,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.sp
 import co.touchlab.kermit.Logger
 import coil3.compose.AsyncImage
-import com.nuvio.app.core.format.formatReleaseDateForDisplay
 import com.nuvio.app.core.ui.localizedContinueWatchingSubtitle
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.collection.CollectionFolder
@@ -119,7 +116,6 @@ import com.nuvio.tv.ui.rememberTvRowsBringIntoViewSpec
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
@@ -151,7 +147,6 @@ import com.nuvio.tv.ui.TvPlayButton
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalLayoutDirection
 import com.nuvio.app.features.collection.Collection
-import kotlin.math.roundToInt
 
 private val log = Logger.withTag("TvHome")
 
@@ -168,9 +163,6 @@ private val HERO_ROWS_GAP = 14.dp
 private val HOME_ROWS_EXTRA_GAP = 16.dp
 /** The carousel dots sit this much lower than the centre of their band, in the gap above the rows. */
 private val HERO_DOTS_DOWN_SHIFT = 20.dp
-
-/** Collapse/expand of the hero when the first row leaves or re-enters the screen. */
-private const val HERO_COLLAPSE_ANIMATION_MS = 350
 
 /**
  * OK on the hero opens it: every detail, play and library buttons. It grows only by the height of
@@ -296,6 +288,8 @@ private class TvHomeFocusState(
 ) {
     /** Preview of the focused card (null while the hero carousel has the focus). */
     var focusedHero by mutableStateOf<HeroInfo?>(null)
+    /** No card preview: changes only when the focus enters or leaves the rows, not on every card. */
+    val carouselShown by derivedStateOf { focusedHero == null }
     /** What the hero shows: follows [focusedHero] after [HERO_FOLLOW_DELAY_MS]. */
     var displayedHero by mutableStateOf(defaultHero)
     /** Card focused in a catalog row, and the one widened to its backdrop after the delay. */
@@ -328,14 +322,6 @@ private class TvHomeFocusState(
         if (showCarousel) focusedHero = null
         focusedPosterKey = null
     }
-}
-
-/** Top padding of the rows read during layout, so the hero collapse animation does not recompose. */
-private class TvRowsContentPadding(private val top: () -> Dp, private val bottom: Dp) : PaddingValues {
-    override fun calculateTopPadding(): Dp = top()
-    override fun calculateBottomPadding(): Dp = bottom
-    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = 0.dp
-    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = 0.dp
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -424,15 +410,8 @@ private fun TvHomeContent(model: TvHomeModel) {
     // The hero stays open while the rows scroll and follows the focused card of any row
     // (NuvioTV modern home); it can take the focus only while the first row is on screen, so Up
     // inside the rows keeps moving between rows.
-    val heroHidden = false
     val heroFocusBlocked by remember { derivedStateOf { rowsState.firstVisibleItemIndex > 0 } }
-    // Read only in the layout and draw phases: the collapse animation never recomposes the home.
-    val heroProgress = animateFloatAsState(
-        targetValue = if (heroHidden) 0f else 1f,
-        animationSpec = tween(HERO_COLLAPSE_ANIMATION_MS),
-        label = "tvHomeHeroCollapse",
-    )
-    val heroBackdropVisible by remember { derivedStateOf { heroProgress.value > 0f } }
+    // Read only in the layout phase: the animation never recomposes the home.
     val heroExpandProgress = animateFloatAsState(
         targetValue = if (focus.heroExpanded) 1f else 0f,
         animationSpec = tween(HERO_EXPAND_ANIMATION_MS),
@@ -480,16 +459,9 @@ private fun TvHomeContent(model: TvHomeModel) {
         log.w { "Could not move the focus back to the hero" }
     }
     val hasCarousel = carouselItems.isNotEmpty()
+    // Room between the carousel dots and the first row.
     val rowsPadding = remember(hasCarousel) {
-        TvRowsContentPadding(
-            // Room between the carousel dots and the first row.
-            // Collapsed hero: the rows start below the floating pill / top bar.
-            top = {
-                val progress = heroProgress.value
-                (if (hasCarousel) HERO_ROWS_GAP else 0.dp) * progress + TvDimens.chromeTopInset * (1f - progress)
-            },
-            bottom = 48.dp,
-        )
+        PaddingValues(top = if (hasCarousel) HERO_ROWS_GAP else 0.dp, bottom = 48.dp)
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -517,37 +489,21 @@ private fun TvHomeContent(model: TvHomeModel) {
                 lerp(collapsedHeroHeight, expandedHeroHeight, heroExpandProgress.value)
             }
         }
-        // The home starts below the navigation bar (pill / top bar), so the hero text is never
-        // covered by it; collapsed, the rows padding takes over the same space.
-        val heroTopOffset = remember { { TvDimens.chromeTopInset * heroProgress.value } }
         // Full screen backdrop (NuvioTV): it stays behind every row, following the focused card
-        // (top 10, addon catalogs...), also once the hero has collapsed.
-        val fullScreenBackdrop = settings.heroFullScreenBackdrop
-        if (fullScreenBackdrop || heroBackdropVisible) {
-            Box(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (fullScreenBackdrop) 1f else heroProgress.value }) {
-                TvHomeHeroBackdrop(
-                    model = model,
-                    focus = focus,
-                    heroIndex = heroIndex,
-                    fullScreen = settings.heroFullScreenBackdrop,
-                    mediaHeight = { heroTopOffset() + heroHeight() + (if (hasCarousel) HERO_ROWS_GAP else 0.dp) + HERO_MEDIA_BELOW_ROWS_TOP },
-                )
-            }
-        }
+        // (top 10, addon catalogs...).
+        TvHomeHeroBackdrop(
+            model = model,
+            focus = focus,
+            heroIndex = heroIndex,
+            fullScreen = settings.heroFullScreenBackdrop,
+            mediaHeight = { TvDimens.chromeTopInset + heroHeight() + (if (hasCarousel) HERO_ROWS_GAP else 0.dp) + HERO_MEDIA_BELOW_ROWS_TOP },
+        )
 
         Column(modifier = Modifier.fillMaxSize()) {
-            Spacer(modifier = Modifier.fillMaxWidth().layoutHeight(heroTopOffset))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .collapsingHeight(heroHeight) { heroProgress.value }
-                    // Clipped only while collapsing: the dots hang a little below the hero.
-                    .graphicsLayer {
-                        val progress = heroProgress.value
-                        alpha = progress
-                        clip = progress < 1f
-                    },
-            ) {
+            // The home starts below the navigation bar (pill / top bar), so the hero text is never
+            // covered by it.
+            Spacer(modifier = Modifier.fillMaxWidth().height(TvDimens.chromeTopInset))
+            Box(modifier = Modifier.fillMaxWidth().layoutHeight(heroHeight)) {
                 TvHomeHero(
                     model = model,
                     focus = focus,
@@ -614,7 +570,7 @@ private fun TvHomeContent(model: TvHomeModel) {
                             )
                         }
                     }
-                    items(model.rows, key = TvHomeRow::key, contentType = { row -> row::class.simpleName }) { row ->
+                    items(model.rows, key = TvHomeRow::key, contentType = { row -> row.javaClass }) { row ->
                         when (row) {
                             is TvHomeRow.Catalog -> CatalogRow(
                                 row = row,
@@ -647,30 +603,17 @@ private fun TvHomeContent(model: TvHomeModel) {
                 }
             }
         }
-        if (hasCarousel && heroBackdropVisible) {
+        if (hasCarousel) {
             HeroCarouselDots(
                 model = model,
                 focus = focus,
                 heroIndex = heroIndex,
-                heroBottom = { heroTopOffset() + heroHeight() * heroProgress.value },
-                alpha = { heroProgress.value },
+                heroBottom = { TvDimens.chromeTopInset + heroHeight() },
                 modifier = Modifier.fillMaxSize(),
             )
         }
     }
 }
-
-/**
- * Height animated during layout: the box takes [fullHeight] times [progress] and its content keeps
- * the full height, aligned to the bottom, so the hero slides up instead of being squashed.
- */
-private fun Modifier.collapsingHeight(fullHeight: () -> Dp, progress: () -> Float): Modifier =
-    layout { measurable, constraints ->
-        val fullPx = fullHeight().roundToPx()
-        val placeable = measurable.measure(constraints.copy(minHeight = fullPx, maxHeight = fullPx))
-        val height = (fullPx * progress().coerceIn(0f, 1f)).roundToInt()
-        layout(placeable.width, height) { placeable.place(0, height - fullPx) }
-    }
 
 /** Height read during layout (animated), capped to the space the parent gives. */
 private fun Modifier.layoutHeight(height: () -> Dp): Modifier =
@@ -730,7 +673,7 @@ private fun TvHomeHero(
 ) {
     val carouselItems = model.heroItems
     val activeIndex = activeHeroIndex(heroIndex.intValue, carouselItems.size)
-    val carouselActive = carouselItems.isNotEmpty() && focus.focusedHero == null
+    val carouselActive = carouselItems.isNotEmpty() && focus.carouselShown
     val expanded = focus.heroExpanded
     LaunchedEffect(carouselActive, activeIndex, carouselItems.size, active, expanded) {
         // Hidden home: no slide change (and no backdrop crossfade or image load) off screen.
@@ -905,11 +848,10 @@ private fun HeroCarouselDots(
     focus: TvHomeFocusState,
     heroIndex: MutableIntState,
     heroBottom: () -> Dp,
-    alpha: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     val count = model.heroItems.size
-    if (count <= 1 || focus.focusedHero != null || focus.heroExpanded) return
+    if (count <= 1 || !focus.carouselShown || focus.heroExpanded) return
     val activeIndex = activeHeroIndex(heroIndex.intValue, count)
     val focused = focus.heroFocused
     val accent = MaterialTheme.nuvio.colors.accent
@@ -925,8 +867,7 @@ private fun HeroCarouselDots(
                 layout(constraints.maxWidth, constraints.maxHeight) {
                     placeable.place((constraints.maxWidth - placeable.width) / 2, y)
                 }
-            }
-            .graphicsLayer { this.alpha = alpha() },
+            },
     ) {
         repeat(count) { index ->
             val active = index == activeIndex
@@ -1234,7 +1175,7 @@ private fun ContinueWatchingRow(
     requesterFor: (String) -> FocusRequester,
     onFocused: (String, HeroInfo) -> Unit,
 ) {
-    TvContentRow(title = title) {
+    TvContentRow(title = title, cardWidth = metrics.continueWatchingWidth) {
         items(items, key = { item -> "$keyPrefix:${continueWatchingKey(item)}" }) { item ->
             val key = "$keyPrefix:${continueWatchingKey(item)}"
             val itemSubtitle = subtitle(item)
@@ -1267,7 +1208,10 @@ private fun CatalogRow(
     onPosterFocused: (String, HeroInfo) -> Unit,
 ) {
     val landscape = settings.showsLandscape(row.items)
-    TvContentRow(title = row.section.title) {
+    TvContentRow(
+        title = row.section.title,
+        cardWidth = if (landscape) metrics.landscapeWidth else metrics.posterWidth,
+    ) {
         items(row.items, key = { item -> "${row.key}:${item.stableKey()}" }) { item ->
             val key = "${row.key}:${item.stableKey()}"
             val focusModifier = Modifier.focusRequester(requesterFor(key))
@@ -1315,7 +1259,7 @@ private fun CatalogRow(
         }
         val onCatalogClick = model.onCatalogClick
         if (row.canOpenCatalog && onCatalogClick != null) {
-            item(key = "${row.key}:see_all") {
+            item(key = "${row.key}:see_all", contentType = "see_all") {
                 SeeAllTile(
                     width = if (landscape) metrics.landscapeWidth else metrics.posterWidth,
                     height = if (landscape) metrics.landscapeHeight else metrics.posterHeight,
@@ -1341,7 +1285,7 @@ private fun Top10Row(
     onFocused: (String, HeroInfo) -> Unit,
 ) {
     // The focused poster stops after the room of its rank number, which stays visible.
-    TvContentRow(title = row.title, focusStartInset = top10RankSpace(1, metrics.posterWidth)) {
+    TvContentRow(title = row.title, focusStartInset = top10RankSpace(1, metrics.posterWidth), cardWidth = metrics.posterWidth) {
         itemsIndexed(row.items, key = { _, item -> "${row.key}:${item.stableKey()}" }) { index, item ->
             val key = "${row.key}:${item.stableKey()}"
             val rank = index + 1
@@ -1387,7 +1331,7 @@ private fun FoldersRow(
 ) {
     val onFolderClick = model.onFolderClick ?: return
     // The folder's own tile shape (collection editor) wins over the global landscape posters setting.
-    TvContentRow(title = row.collection.title) {
+    TvContentRow(title = row.collection.title, cardWidth = metrics.posterWidth) {
         items(row.collection.folders, key = { folder -> "${row.key}:${folder.id}" }) { folder ->
             val key = "${row.key}:${folder.id}"
             val modifier = Modifier.focusRequester(requesterFor(key))

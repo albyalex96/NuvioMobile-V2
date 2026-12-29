@@ -1,5 +1,7 @@
 package com.nuvio.tv.home
 
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
@@ -78,11 +80,14 @@ fun TvContinueWatchingCard(
     var focused by remember { mutableStateOf(false) }
     // Hold the title still until the focus has settled, then let it scroll if it overflows.
     var marqueeActive by remember { mutableStateOf(false) }
-    LaunchedEffect(focused, item.title) {
-        marqueeActive = false
-        if (focused) {
-            delay(TITLE_MARQUEE_DELAY_MS)
-            marqueeActive = true
+    // The focus is observed here, not in the composition: passing over a card does not recompose it.
+    LaunchedEffect(item.title) {
+        snapshotFlow { focused }.collectLatest { hasFocus ->
+            marqueeActive = false
+            if (hasFocus) {
+                delay(TITLE_MARQUEE_DELAY_MS)
+                marqueeActive = true
+            }
         }
     }
     val artwork = remember(item, style, useEpisodeThumbnails) {
@@ -113,17 +118,14 @@ fun TvContinueWatchingCard(
         ) {
             CardArtwork(url = artwork, blurred = blurred)
             val background = MaterialTheme.nuvio.colors.background
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.45f to Color.Transparent,
-                            0.73f to background.copy(alpha = 0.7f),
-                            1f to background.copy(alpha = 0.95f),
-                        ),
-                    ),
-            )
+            val scrim = remember(background) {
+                Brush.verticalGradient(
+                    0.45f to Color.Transparent,
+                    0.73f to background.copy(alpha = 0.7f),
+                    1f to background.copy(alpha = 0.95f),
+                )
+            }
+            Box(modifier = Modifier.fillMaxSize().background(scrim))
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)

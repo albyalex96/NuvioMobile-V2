@@ -23,10 +23,7 @@
     <string name="tv_home_hero_resume">Riprendi</string>
     <string name="tv_home_error_title">Impossibile caricare la Home</string>
     <string name="tv_action_retry">Riprova</string>
-    <string name="tv_action_details">Dettagli</string>
     <string name="tv_watched">Visto</string>
-    <string name="tv_up_next">Prossimo</string>
-    <string name="tv_new_episode">Nuovo</string>
 
     <string name="tv_details_choose_source">Scegli la sorgente</string>
     <string name="tv_details_add_to_library">Aggiungi alla libreria</string>
@@ -38,14 +35,12 @@
     <string name="tv_details_season">Stagione %1$d</string>
     <string name="tv_details_specials">Speciali</string>
     <string name="tv_details_episode_code">S%1$d E%2$d</string>
-    <string name="tv_details_episodes">Episodi</string>
     <string name="tv_details_more_like_this">Titoli simili</string>
     <string name="tv_details_collection">Collezione</string>
     <string name="tv_details_cast">Cast</string>
     <string name="tv_details_unavailable">Non ancora disponibile</string>
     <string name="tv_details_expand_overview">Mostra tutta la trama</string>
     <string name="tv_details_collapse_overview">Mostra meno</string>
-    <string name="tv_details_hint_manual">Tieni premuto OK per scegliere la sorgente</string>
     <string name="tv_details_creator">Creata da %1$s</string>
     <string name="tv_details_director">Regia di %1$s</string>
     <string name="tv_details_writer">Scritto da %1$s</string>

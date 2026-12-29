@@ -266,9 +266,17 @@ internal fun buildTvHomeModel(
 // Shared instance, like the no-op callbacks: keeps rebuilt models equal.
 private val LoadTvHeroDetails: suspend (MetaPreview) -> MetaPreview = { item -> HomeHeroMetaRepository.enrich(item) }
 
+/** Seasons of the TV detail page, specials last. Sorts and groups every episode: call it only when they change. */
+internal fun buildTvSeasons(meta: MetaDetails): List<TvSeason> =
+    meta.groupedEpisodesForDisplay()
+        .entries
+        .sortedBy { (season, _) -> if (season <= 0) Int.MAX_VALUE else season }
+        .map { (season, episodes) -> TvSeason(number = season, episodes = episodes) }
+
 internal fun buildTvDetailsModel(
     meta: MetaDetails,
     hasEpisodes: Boolean,
+    seasons: List<TvSeason>,
     primaryActionLabel: String,
     primaryActionEnabled: Boolean,
     primaryActionSeason: Int?,
@@ -294,14 +302,6 @@ internal fun buildTvDetailsModel(
     onSeasonLongClick: ((Int) -> Unit)?,
 ): TvDetailsModel {
     val isSeries = meta.type == "series" || hasEpisodes
-    val seasons = if (hasEpisodes) {
-        meta.groupedEpisodesForDisplay()
-            .entries
-            .sortedBy { (season, _) -> if (season <= 0) Int.MAX_VALUE else season }
-            .map { (season, episodes) -> TvSeason(number = season, episodes = episodes) }
-    } else {
-        emptyList()
-    }
     return TvDetailsModel(
         meta = meta,
         isSeries = isSeries,
