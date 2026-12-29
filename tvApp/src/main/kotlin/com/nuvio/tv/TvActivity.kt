@@ -33,11 +33,6 @@ class TvActivity : MainActivity() {
         if (savedInstanceState == null) TvVoiceSearchIntents.handle(intent)
     }
 
-    override fun onStop() {
-        super.onStop()
-        if (!isChangingConfigurations) TvAppCompiler.onAppHidden(this)
-    }
-
     override fun onDestroy() {
         TvPerformanceLog.stop(this)
         super.onDestroy()
