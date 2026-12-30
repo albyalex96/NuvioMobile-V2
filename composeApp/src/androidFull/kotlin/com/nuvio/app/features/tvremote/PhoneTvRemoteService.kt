@@ -1,5 +1,6 @@
 package com.nuvio.app.features.tvremote
 
+import android.view.KeyEvent
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -268,7 +269,7 @@ class PhoneTvRemoteService : Service() {
                 .setOnlyAlertOnce(true)
                 .setShowWhen(false)
                 .setOngoing(true)
-                .addAction(action(android.R.drawable.ic_menu_close_clear_cancel, text(Res.string.tv_remote_waiting_disable), ACTION_STOP))
+                .addAction(action(R.drawable.ic_remote_close, text(Res.string.tv_remote_waiting_disable), ACTION_STOP))
                 .build(),
         )
     }
@@ -311,7 +312,6 @@ class PhoneTvRemoteService : Service() {
             actions = actions or PlaybackState.ACTION_SEEK_TO or
                 PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_REWIND
         }
-        if (playback.nextEpisode != null) actions = actions or PlaybackState.ACTION_SKIP_TO_NEXT
         session.setPlaybackState(
             PlaybackState.Builder()
                 .setActions(actions)
@@ -328,7 +328,12 @@ class PhoneTvRemoteService : Service() {
 
     /**
      * Android 13 and later draw the media controls from the session and ignore the buttons of the
-     * notification: without these, only play/pause and next would be shown there.
+     * notification: without these, only play/pause would be shown there.
+     *
+     * The first two take the places next to play/pause, the third the far left and the fourth the
+     * far right: close, back, play/pause, forward, next episode. That holds only while the session
+     * doesn't declare "skip to next", which would claim the place of "forward"; the next key of
+     * headsets is handled in [SessionCallback.onMediaButtonEvent].
      */
     private fun customActions(playback: TvRemotePlayback): List<PlaybackState.CustomAction> = buildList {
         fun add(action: String, title: String, icon: Int) {
@@ -336,13 +341,15 @@ class PhoneTvRemoteService : Service() {
         }
         if (playback.canSeek && !playback.isLive) {
             val seek = playback.seekIntervalSeconds.coerceAtLeast(1)
-            add(ACTION_REWIND, text(Res.string.tv_remote_seek_back, seek), android.R.drawable.ic_media_rew)
-            add(ACTION_FORWARD, text(Res.string.tv_remote_seek_forward, seek), android.R.drawable.ic_media_ff)
+            add(ACTION_REWIND, text(Res.string.tv_remote_seek_back, seek), R.drawable.ic_remote_rewind)
+            add(ACTION_FORWARD, text(Res.string.tv_remote_seek_forward, seek), R.drawable.ic_remote_forward)
         }
+        add(ACTION_STOP, text(Res.string.tv_remote_notification_stop), R.drawable.ic_remote_close)
         if (playback.skipSegmentType != null) {
-            add(ACTION_SKIP, skipLabel(playback.skipSegmentType, playback.skipToPostCredits), android.R.drawable.ic_media_next)
+            add(ACTION_SKIP, skipLabel(playback.skipSegmentType, playback.skipToPostCredits), R.drawable.ic_remote_next)
+        } else if (playback.nextEpisode != null) {
+            add(ACTION_NEXT, text(Res.string.tv_remote_next_episode), R.drawable.ic_remote_next)
         }
-        add(ACTION_STOP, text(Res.string.tv_remote_notification_stop), android.R.drawable.ic_menu_close_clear_cancel)
     }
 
     /** The phone volume keys change the TV volume while the session is active. */
@@ -403,7 +410,7 @@ class PhoneTvRemoteService : Service() {
             return builder
                 .setContentTitle(tv.name)
                 .setContentText(status)
-                .addAction(action(android.R.drawable.ic_menu_close_clear_cancel, text(Res.string.tv_remote_notification_stop), ACTION_STOP))
+                .addAction(action(R.drawable.ic_remote_close, text(Res.string.tv_remote_notification_stop), ACTION_STOP))
                 .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0))
                 .build()
         }
@@ -412,31 +419,31 @@ class PhoneTvRemoteService : Service() {
         val canSeek = playback.canSeek && !playback.isLive
         val actions = mutableListOf<Notification.Action>()
         val compact = mutableListOf<Int>()
+        actions += action(R.drawable.ic_remote_close, text(Res.string.tv_remote_notification_stop), ACTION_STOP)
         if (canSeek) {
             compact += actions.size
-            actions += action(android.R.drawable.ic_media_rew, text(Res.string.tv_remote_seek_back, seek), ACTION_REWIND)
+            actions += action(R.drawable.ic_remote_rewind, text(Res.string.tv_remote_seek_back, seek), ACTION_REWIND)
         }
         compact += actions.size
         actions += if (playback.isPlaying) {
-            action(android.R.drawable.ic_media_pause, text(Res.string.tv_remote_pause), ACTION_PLAY_PAUSE)
+            action(R.drawable.ic_remote_pause, text(Res.string.tv_remote_pause), ACTION_PLAY_PAUSE)
         } else {
-            action(android.R.drawable.ic_media_play, text(Res.string.tv_remote_play), ACTION_PLAY_PAUSE)
+            action(R.drawable.ic_remote_play, text(Res.string.tv_remote_play), ACTION_PLAY_PAUSE)
         }
         if (canSeek) {
             compact += actions.size
-            actions += action(android.R.drawable.ic_media_ff, text(Res.string.tv_remote_seek_forward, seek), ACTION_FORWARD)
+            actions += action(R.drawable.ic_remote_forward, text(Res.string.tv_remote_seek_forward, seek), ACTION_FORWARD)
         }
         // Contextual buttons, as on the TV: skip only while a segment is on screen.
         if (playback.skipSegmentType != null) {
             actions += action(
-                android.R.drawable.ic_media_next,
+                R.drawable.ic_remote_next,
                 skipLabel(playback.skipSegmentType, playback.skipToPostCredits),
                 ACTION_SKIP,
             )
         } else if (playback.nextEpisode != null) {
-            actions += action(android.R.drawable.ic_media_next, text(Res.string.tv_remote_next_episode), ACTION_NEXT)
+            actions += action(R.drawable.ic_remote_next, text(Res.string.tv_remote_next_episode), ACTION_NEXT)
         }
-        actions += action(android.R.drawable.ic_menu_close_clear_cancel, text(Res.string.tv_remote_notification_stop), ACTION_STOP)
 
         actions.forEach(builder::addAction)
         return builder
@@ -597,6 +604,18 @@ class PhoneTvRemoteService : Service() {
         override fun onFastForward() = command(TvRemoteCommandType.SeekStep, forward = true)
         override fun onRewind() = command(TvRemoteCommandType.SeekStep, forward = false)
         override fun onCustomAction(action: String, extras: Bundle?) = handleAction(action)
+        override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
+            @Suppress("DEPRECATION")
+            val event = mediaButtonIntent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT)
+            if (event?.keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) {
+                val playback = latest.playback
+                if (playback?.nextEpisode == null && playback?.skipSegmentType == null) return false
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) onSkipToNext()
+                return true
+            }
+            return super.onMediaButtonEvent(mediaButtonIntent)
+        }
+
         override fun onSkipToNext() {
             if (latest.playback?.skipSegmentType != null) {
                 command(TvRemoteCommandType.SkipSegment)
