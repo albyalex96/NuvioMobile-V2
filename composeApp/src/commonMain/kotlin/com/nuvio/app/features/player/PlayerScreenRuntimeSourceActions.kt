@@ -677,7 +677,7 @@ internal fun PlayerScreenRuntime.seekToChapter(chapter: PlayerChapter) {
     if (targetMs == null) return
     Logger.d("PlayerChapters") { "Seek to chapter at ${targetMs}ms" }
     finishTimelineScrub(targetMs)
-    playerController?.seekTo(targetMs)
+    seekPlayerTo(targetMs)
     scheduleProgressSyncAfterSeek()
     publishPartyPlayback(positionMs = targetMs)
 }

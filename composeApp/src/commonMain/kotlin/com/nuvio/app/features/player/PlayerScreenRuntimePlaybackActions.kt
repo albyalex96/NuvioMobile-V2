@@ -20,6 +20,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.player_engine_switching_manual_message
+import nuvio.composeapp.generated.resources.player_error_stream_ended_early
+import org.jetbrains.compose.resources.getString
 import kotlin.math.abs
 import kotlin.time.TimeSource
 
@@ -35,13 +37,18 @@ internal fun PlayerScreenRuntime.updatePlaybackSnapshot(
 ): Boolean {
     if (playbackKey != activePlaybackKey) return false
     val reported = if (partyRateNudge != null) snapshot.copy(playbackSpeed = partyBaseRate()) else snapshot
-    playbackSnapshot = if (reported.durationMs <= 0L && playbackSnapshotKey == playbackKey) {
+    val timed = if (reported.durationMs <= 0L && playbackSnapshotKey == playbackKey) {
         reported.copy(durationMs = playbackSnapshot.durationMs)
     } else {
         reported
     }
+    if (playbackSnapshotKey != playbackKey) playbackEndGuard.onLoad(activeInitialPositionMs)
+    val alreadyStopped = playbackSnapshotKey == playbackKey && playbackSnapshot.endedEarly
+    // Live channels have no end to reach.
+    playbackSnapshot = if (isLiveTvPlayback) timed else playbackEndGuard.resolve(timed)
     playbackSnapshotKey = playbackKey
     playbackSnapshotMark = TimeSource.Monotonic.markNow()
+    if (playbackSnapshot.endedEarly && !alreadyStopped) onStreamEndedEarly()
     val targetPositionMs = scrubbingPositionMs ?: return true
     if (!isScrubbingTimeline && (
             !snapshot.isLoading || snapshot.isEnded ||
@@ -51,6 +58,22 @@ internal fun PlayerScreenRuntime.updatePlaybackSnapshot(
         scrubbingPositionMs = null
     }
     return true
+}
+
+/** Seeks the player and tells the end guard where playback is expected to continue from. */
+internal fun PlayerScreenRuntime.seekPlayerTo(positionMs: Long) {
+    playbackEndGuard.onSeek(positionMs)
+    playerController?.seekTo(positionMs)
+}
+
+private fun PlayerScreenRuntime.onStreamEndedEarly() {
+    shouldPlay = false
+    controlsVisible = !playerControlsLocked
+    if (castSessionId == null) removeFailedStreamFromCache()
+    scope.launch {
+        val message = getString(Res.string.player_error_stream_ended_early)
+        if (playbackSnapshot.endedEarly) errorMessage = message
+    }
 }
 
 internal val PlayerScreenRuntime.activePlaybackIdentity: String

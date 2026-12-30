@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_error_stream_ended_early">Il flusso si è interrotto prima della fine. La posizione è stata salvata e il titolo non è stato segnato come visto: riaprilo per riprendere oppure scegli un'altra fonte.</string>
+</resources>

@@ -381,7 +381,7 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
             return@LaunchedEffect
         }
 
-        controller.seekTo(targetPositionMs)
+        seekPlayerTo(targetPositionMs)
         initialSeekApplied = true
     }
 
@@ -640,7 +640,7 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
             val seekPositionMs = if (durationMs > 0L) rawMs.coerceAtMost(durationMs - 1) else rawMs
             val notification = current.autoSkipNotificationMessage(seekPositionMs)
             autoSkippedIntervals.add(current)
-            controller.seekTo(seekPositionMs)
+            seekPlayerTo(seekPositionMs)
             scheduleProgressSyncAfterSeek()
             publishPartyPlayback(positionMs = seekPositionMs)
             skipIntervalDismissed = true

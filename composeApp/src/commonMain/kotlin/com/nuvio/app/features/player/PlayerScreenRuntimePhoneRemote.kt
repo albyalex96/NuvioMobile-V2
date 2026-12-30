@@ -172,7 +172,7 @@ internal fun PlayerScreenRuntime.skipActiveSegment(): Boolean {
     // Same watch party rules as the on-screen skip button.
     val seekMs = if (isPartyControlLocked) ownSeekTarget(requestedMs) else requestedMs
     if (seekMs != null) {
-        playerController?.seekTo(seekMs)
+        seekPlayerTo(seekMs)
         scheduleProgressSyncAfterSeek()
         publishPartyPlayback(positionMs = seekMs)
         skipIntervalDismissed = true

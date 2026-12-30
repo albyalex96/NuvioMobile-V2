@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_error_stream_ended_early">The stream stopped before the end. Your position has been saved and the title was not marked as watched: open it again to resume, or pick a different source.</string>
+</resources>

@@ -210,7 +210,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi() {
                     refreshAudioTracksIfChanged()
                     if (!snapshot.isLoading) initialLoadCompleted = true
                     if (snapshot.isPlaying && !snapshot.isLoading) UsenetPlayback.onFirstFrame(activeSourceUrl)
-                    if (snapshot.isEnded) {
+                    if (playbackSnapshot.isEnded) {
                         shouldPlay = false
                         controlsVisible = !playerControlsLocked
                     }
@@ -571,7 +571,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(displayedPositionMs: Long, 
                     scrubbingPositionMs = null
                 } else {
                     finishTimelineScrub(targetMs)
-                    playerController?.seekTo(targetMs)
+                    seekPlayerTo(targetMs)
                     scheduleProgressSyncAfterSeek()
                     publishPartyPlayback(positionMs = targetMs)
                 }
@@ -637,7 +637,7 @@ private fun BoxScope.RenderPlaybackOverlays(
                 val requestedMs = if (durationMs > 0L) action.targetMs.coerceAtMost(durationMs - 1) else action.targetMs
                 val seekMs = if (isPartyControlLocked) ownSeekTarget(requestedMs) else requestedMs
                 if (seekMs != null) {
-                    playerController?.seekTo(seekMs)
+                    seekPlayerTo(seekMs)
                     scheduleProgressSyncAfterSeek()
                     publishPartyPlayback(positionMs = seekMs)
                     skipIntervalDismissed = true

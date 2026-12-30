@@ -152,6 +152,7 @@ internal class PlayerScreenRuntime(
     var errorMessage by mutableStateOf<String?>(null)
     var isScrubbingTimeline by mutableStateOf(false)
     var scrubbingPositionMs by mutableStateOf<Long?>(null)
+    val playbackEndGuard = PlaybackEndGuard()
     var seekThumbnailProvider by mutableStateOf<com.nuvio.app.features.player.seekthumb.SeekThumbnailProvider?>(null)
     var pausedOverlayVisible by mutableStateOf(false)
     var gestureFeedback by mutableStateOf<GestureFeedbackState?>(null)
