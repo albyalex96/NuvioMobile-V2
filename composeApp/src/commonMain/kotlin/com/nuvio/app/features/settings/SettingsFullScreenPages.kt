@@ -145,6 +145,7 @@ fun ContinueWatchingSettingsScreen(
                 upNextFromFurthestEpisode = continueWatchingPreferencesUiState.upNextFromFurthestEpisode,
                 useEpisodeThumbnails = continueWatchingPreferencesUiState.useEpisodeThumbnails,
                 showUnairedNextUp = continueWatchingPreferencesUiState.showUnairedNextUp,
+                offerRewatch = continueWatchingPreferencesUiState.offerRewatch,
                 blurNextUp = continueWatchingPreferencesUiState.blurNextUp,
                 showResumePromptOnLaunch = continueWatchingPreferencesUiState.showResumePromptOnLaunch,
                 sortMode = continueWatchingPreferencesUiState.sortMode,

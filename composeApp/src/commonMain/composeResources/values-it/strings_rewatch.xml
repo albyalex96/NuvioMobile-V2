@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_continue_watching_rewatch_title">Riproponi le serie terminate</string>
+    <string name="settings_continue_watching_rewatch_description">Quando finisci una serie conclusa, resta in Continua a guardare ripartendo dal primo episodio, con il badge Rivivila.</string>
+    <string name="cw_rewatch">Rivivila</string>
+</resources>

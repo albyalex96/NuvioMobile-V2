@@ -1,5 +1,7 @@
 package com.nuvio.app.features.settings
 
+import nuvio.composeapp.generated.resources.settings_continue_watching_rewatch_description
+import nuvio.composeapp.generated.resources.settings_continue_watching_rewatch_title
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,6 +78,7 @@ internal fun LazyListScope.continueWatchingSettingsContent(
     upNextFromFurthestEpisode: Boolean,
     useEpisodeThumbnails: Boolean,
     showUnairedNextUp: Boolean,
+    offerRewatch: Boolean,
     blurNextUp: Boolean,
     showResumePromptOnLaunch: Boolean,
     sortMode: ContinueWatchingSortMode,
@@ -138,6 +141,14 @@ internal fun LazyListScope.continueWatchingSettingsContent(
                     checked = showUnairedNextUp,
                     isTablet = isTablet,
                     onCheckedChange = ContinueWatchingPreferencesRepository::setShowUnairedNextUp,
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_continue_watching_rewatch_title),
+                    description = stringResource(Res.string.settings_continue_watching_rewatch_description),
+                    checked = offerRewatch,
+                    isTablet = isTablet,
+                    onCheckedChange = ContinueWatchingPreferencesRepository::setOfferRewatch,
                 )
                 if (style != ContinueWatchingSectionStyle.Poster && useEpisodeThumbnails) {
                     SettingsGroupDivider(isTablet = isTablet)

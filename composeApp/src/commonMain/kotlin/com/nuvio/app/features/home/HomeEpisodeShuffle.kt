@@ -120,7 +120,7 @@ internal fun applyHomeShuffle(
             released = selected.released, shufflePlayback = true,
             isWatched = (selected.season to selected.episode) in watched ||
                 episodeProgress[selected.season to selected.episode]?.isEffectivelyCompleted == true,
-            isReleaseAlert = false, isNewSeasonRelease = false,
+            isReleaseAlert = false, isNewSeasonRelease = false, isRewatch = false,
         )
     }.distinctBy { if (it.shufflePlayback) it.parentMetaId else "${it.parentMetaId}:${it.videoId}" }
 }

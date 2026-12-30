@@ -865,6 +865,7 @@ private fun continueWatchingCardBadgeText(
     }
 
     return when {
+        item.isRewatch -> stringResource(Res.string.cw_rewatch)
         item.isReleaseAlert && item.isNewSeasonRelease -> stringResource(Res.string.cw_new_season)
         item.isReleaseAlert -> stringResource(Res.string.cw_new_episode)
         airDateText != null -> airDateText
@@ -885,6 +886,7 @@ private fun continueWatchingUpNextChipStyle(
     item: ContinueWatchingItem,
     hasAirDate: Boolean,
 ): MediaInfoChipStyle = when {
+    item.isRewatch -> MediaInfoChipStyle.Rewatch
     item.isReleaseAlert && item.isNewSeasonRelease -> MediaInfoChipStyle.NewSeason
     item.isReleaseAlert -> MediaInfoChipStyle.NewEpisode
     hasAirDate -> MediaInfoChipStyle.AirDate
@@ -965,6 +967,7 @@ private fun ContinueWatchingWideCard(
                         val todayIsoDate = CurrentDateProvider.todayIsoDate()
                         val airDate = computeAirDateBadgeText(item.released, todayIsoDate)
                         val badgeText = when {
+                            item.isRewatch -> stringResource(Res.string.cw_rewatch)
                             item.isReleaseAlert -> {
                                 if (item.isNewSeasonRelease) stringResource(Res.string.cw_new_season)
                                 else stringResource(Res.string.cw_new_episode)
@@ -1100,6 +1103,7 @@ private fun ContinueWatchingPosterCard(
                     val todayIsoDate = CurrentDateProvider.todayIsoDate()
                     val airDate = computeAirDateBadgeText(item.released, todayIsoDate)
                     val badgeText = when {
+                        item.isRewatch -> stringResource(Res.string.cw_rewatch)
                         item.isReleaseAlert -> {
                             if (item.isNewSeasonRelease) stringResource(Res.string.cw_new_season)
                             else stringResource(Res.string.cw_new_episode)

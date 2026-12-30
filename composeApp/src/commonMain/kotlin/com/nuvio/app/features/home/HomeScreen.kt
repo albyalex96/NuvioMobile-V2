@@ -488,6 +488,7 @@ fun HomeScreen(
         nextUpItemsBySeries,
         cachedNextUpItems,
         continueWatchingPreferences.dismissedNextUpKeys,
+        continueWatchingPreferences.offerRewatch,
         activeNextUpSeedContentIds,
         currentNextUpSeedByContentId,
         shouldValidateMissingNextUpSeeds,
@@ -509,7 +510,7 @@ fun HomeScreen(
             resolvedItems = liveNextUpItems,
             cachedItems = cachedNextUpItems,
             conclusivelyProcessedContentIds = processedNextUpContentIds,
-        )
+        ).limitRewatchItems(continueWatchingPreferences.offerRewatch)
     }
 
     // Remembered: a new combined flow on every recomposition would restart the collection each time.
@@ -652,6 +653,7 @@ fun HomeScreen(
         metaProviderReadinessKey,
         networkStatusUiState.condition,
         continueWatchingPreferences.showUnairedNextUp,
+        continueWatchingPreferences.offerRewatch,
         continueWatchingPreferences.upNextFromFurthestEpisode,
         continueWatchingPreferences.dismissedNextUpKeys,
         cwCacheGeneration,
@@ -673,6 +675,7 @@ fun HomeScreen(
         networkStatusUiState.condition,
         nextUpResolutionRetryAttempt,
         continueWatchingPreferences.showUnairedNextUp,
+        continueWatchingPreferences.offerRewatch,
         continueWatchingPreferences.upNextFromFurthestEpisode,
         continueWatchingPreferences.dismissedNextUpKeys,
         watchProgressSeedKey,
@@ -740,6 +743,8 @@ fun HomeScreen(
                 if (!hasUsableHomeNextUpMetadata(item)) {
                     return@mapNotNull null
                 }
+                // The finale stays the seed for the whole rewatch: the episode has to be worked out again.
+                if (item.isRewatch) return@mapNotNull null
                 candidate.content.id to cached
             }.toMap()
             val candidatesToResolve = completedSeriesCandidates.filter { candidate ->
@@ -795,6 +800,7 @@ fun HomeScreen(
                                     todayIsoDate = todayIsoDate,
                                     preferFurthestEpisode = continueWatchingPreferences.upNextFromFurthestEpisode,
                                     showUnairedNextUp = continueWatchingPreferences.showUnairedNextUp,
+                                    offerRewatch = continueWatchingPreferences.offerRewatch,
                                     dismissedNextUpKeys = continueWatchingPreferences.dismissedNextUpKeys,
                                     providerOwnsCompletedHistory = progressProviderOwnsCompletedHistory,
                                 )
@@ -821,7 +827,9 @@ fun HomeScreen(
 
                     var changed = false
                     resolution.attempt.resolved?.let { (contentId, item) ->
-                        if (cachedResolvedNextUpItems.size + freshResults.size < HomeContinueWatchingMaxRecentProgressItems) {
+                        // Rewatch cards have their own limit and leave the room to the series being watched.
+                        val upNextCount = cachedResolvedNextUpItems.size + freshResults.count { !it.value.second.isRewatch }
+                        if (item.second.isRewatch || upNextCount < HomeContinueWatchingMaxRecentProgressItems) {
                             val previous = freshResults.put(contentId, item)
                             changed = previous != item
                         }
@@ -1657,6 +1665,7 @@ private suspend fun resolveHomeNextUpCandidate(
     todayIsoDate: String,
     preferFurthestEpisode: Boolean,
     showUnairedNextUp: Boolean,
+    offerRewatch: Boolean,
     dismissedNextUpKeys: Set<String>,
     providerOwnsCompletedHistory: Boolean,
 ): HomeNextUpResolutionAttempt {
@@ -1714,11 +1723,21 @@ private suspend fun resolveHomeNextUpCandidate(
             showUnairedNextUp = showUnairedNextUp,
         )
     }
-    if (action == null) {
+    val completionTimes = if (offerRewatch) {
+        seriesCompletionTimes(contentId, resolvedProgressEntries, resolvedWatchedItems)
+    } else {
+        emptyMap()
+    }
+    val rewatchVideo = if (action == null && offerRewatch) {
+        rewatchEpisode(meta, completedEntry.seasonNumber, completedEntry.episodeNumber, completionTimes, todayIsoDate)
+    } else {
+        null
+    }
+    if (action == null && rewatchVideo == null) {
         nextUpLog.d { "${completedEntry.logLabel()}: no next episode (series finished or not aired)" }
         return HomeNextUpResolutionAttempt.conclusiveNone()
     }
-    if (action.resumePositionMs != null) {
+    if (action?.resumePositionMs != null) {
         nextUpLog.d {
             "${completedEntry.logLabel()}: dropped, S${action.seasonNumber}E${action.episodeNumber} " +
                 "has a resume position (${action.resumePositionMs} ms) and should show as in progress"
@@ -1726,14 +1745,20 @@ private suspend fun resolveHomeNextUpCandidate(
         return HomeNextUpResolutionAttempt.conclusiveNone()
     }
 
-    val nextEpisode = meta.videoForSeriesAction(action)
+    val nextEpisode = rewatchVideo ?: action?.let(meta::videoForSeriesAction)
     if (nextEpisode == null) {
-        nextUpLog.d { "${completedEntry.logLabel()}: next episode ${action.videoId} not found in the metadata" }
+        nextUpLog.d { "${completedEntry.logLabel()}: next episode ${action?.videoId} not found in the metadata" }
         return HomeNextUpResolutionAttempt.conclusiveNone()
     }
+    val isRewatch = rewatchVideo != null ||
+        (offerRewatch && isRewatchOf(meta, nextEpisode, completionTimes, todayIsoDate))
+    val upNextItem = completedEntry.toContinueWatchingSeed(meta).toUpNextContinueWatchingItem(nextEpisode)
     val metadataDecision = classifyHomeNextUpCandidateMetadata(
-        freshItem = completedEntry.toContinueWatchingSeed(meta)
-            .toUpNextContinueWatchingItem(nextEpisode),
+        freshItem = if (isRewatch) {
+            upNextItem.copy(isRewatch = true, isReleaseAlert = false, isNewSeasonRelease = false)
+        } else {
+            upNextItem
+        },
         cachedFallbackItem = cachedFallbackItem,
         dismissedNextUpKeys = dismissedNextUpKeys,
     )
@@ -2001,6 +2026,7 @@ private fun saveContinueWatchingSnapshots(
             seedEpisode = item.nextUpSeedEpisodeNumber,
             isReleaseAlert = item.isReleaseAlert,
             isNewSeasonRelease = item.isNewSeasonRelease,
+            isRewatch = item.isRewatch,
         )
     }
     val inProgressCache = buildHomeInProgressCacheSnapshot(
@@ -2116,8 +2142,9 @@ private fun CachedNextUpItem.toContinueWatchingItem(
         resumeProgressFraction = null,
         durationMs = 0L,
         progressFraction = 0f,
-        isReleaseAlert = alertState.isReleaseAlert,
-        isNewSeasonRelease = alertState.isNewSeasonRelease,
+        isReleaseAlert = alertState.isReleaseAlert && !isRewatch,
+        isNewSeasonRelease = alertState.isNewSeasonRelease && !isRewatch,
+        isRewatch = isRewatch,
     )
 }
 

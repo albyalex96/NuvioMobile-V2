@@ -22,6 +22,8 @@ private data class StoredContinueWatchingPreferences(
     val blurNextUp: Boolean = false,
     val dismissedNextUpKeys: Set<String> = emptySet(),
     val showResumePromptOnLaunch: Boolean = true,
+    @SerialName("offer_rewatch")
+    val offerRewatch: Boolean = false,
     @SerialName("sort_mode")
     val sortMode: ContinueWatchingSortMode = ContinueWatchingSortMode.DEFAULT,
 )
@@ -99,6 +101,7 @@ object ContinueWatchingPreferencesRepository {
                 blurNextUp = stored.blurNextUp,
                 dismissedNextUpKeys = stored.dismissedNextUpKeys,
                 showResumePromptOnLaunch = stored.showResumePromptOnLaunch,
+                offerRewatch = stored.offerRewatch,
                 sortMode = stored.sortMode,
             )
         } else {
@@ -158,6 +161,12 @@ object ContinueWatchingPreferencesRepository {
         persist()
     }
 
+    fun setOfferRewatch(enabled: Boolean) {
+        ensureLoaded()
+        _uiState.value = _uiState.value.copy(offerRewatch = enabled)
+        persist()
+    }
+
     fun setSortMode(mode: ContinueWatchingSortMode) {
         ensureLoaded()
         if (_uiState.value.sortMode == mode) return
@@ -190,6 +199,7 @@ object ContinueWatchingPreferencesRepository {
                     blurNextUp = _uiState.value.blurNextUp,
                     dismissedNextUpKeys = _uiState.value.dismissedNextUpKeys,
                     showResumePromptOnLaunch = _uiState.value.showResumePromptOnLaunch,
+                    offerRewatch = _uiState.value.offerRewatch,
                     sortMode = _uiState.value.sortMode,
                 ),
             ),

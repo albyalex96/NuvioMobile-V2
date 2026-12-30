@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_continue_watching_rewatch_title">Offer Finished Series Again</string>
+    <string name="settings_continue_watching_rewatch_description">When you finish a series that has ended, keep it in Continue Watching from its first episode, with a Relive it badge.</string>
+    <string name="cw_rewatch">Relive it</string>
+</resources>

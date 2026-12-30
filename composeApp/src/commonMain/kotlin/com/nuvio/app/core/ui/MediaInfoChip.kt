@@ -1,5 +1,6 @@
 package com.nuvio.app.core.ui
 
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +49,7 @@ enum class MediaInfoChipStyle(
     UpNext(Color(0xFFF43F5E), Color(0xFF9F1239), Icons.Rounded.SkipNext),
     NewEpisode(Color(0xFF3B82F6), Color(0xFF1D4ED8), Icons.Rounded.NewReleases),
     NewSeason(Color(0xFFF59E0B), Color(0xFFB45309), Icons.Rounded.AutoAwesome),
+    Rewatch(Color(0xFFEC4899), Color(0xFF7E22CE), Icons.Rounded.Replay),
     AirDate(Color(0xFF64748B), Color(0xFF334155), Icons.Rounded.Event),
 }
 
