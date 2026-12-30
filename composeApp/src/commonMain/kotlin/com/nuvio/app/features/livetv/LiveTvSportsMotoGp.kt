@@ -24,6 +24,8 @@ internal object LiveTvSportsMotoGp {
     ): List<LiveTvSportsEvent> {
         val seasonId = parseMotoGpSeasonId(get("$BASE/seasons", CALENDAR_MAX_AGE)) ?: error("no current season")
         val calendar = parseMotoGpEvents(get("$BASE/events?seasonUuid=$seasonId", CALENDAR_MAX_AGE))
+        // Between two seasons the new one has no calendar yet: the caller uses the date-only one.
+        if (calendar.isEmpty()) error("the season has no calendar yet")
         // A day of margin on each side: the calendar is in local time, the window in UTC.
         val from = shiftDay(window.first, -1)
         val until = shiftDay(window.last, 1)

@@ -119,7 +119,7 @@ internal object LiveTvSportsFeeds {
     }
 
     /** Every game of [event]: one, except for tournaments (their matches) and race weekends (their sessions). */
-    private fun parseEspnEvents(event: JsonObject, league: LiveTvSportsLeague): List<LiveTvSportsEvent> = when {
+    internal fun parseEspnEvents(event: JsonObject, league: LiveTvSportsLeague): List<LiveTvSportsEvent> = when {
         league.sport == LiveTvSport.Tennis -> parseTennisMatches(event, league).ifEmpty { listOfNotNull(parseEspnEvent(event, league)) }
         league.sport == LiveTvSport.Racing -> parseRaceSessions(event, league).ifEmpty { listOfNotNull(parseEspnEvent(event, league)) }
         else -> listOfNotNull(parseEspnEvent(event, league))
@@ -251,6 +251,7 @@ internal object LiveTvSportsFeeds {
             comp.arr("geoBroadcasts").forEach { broadcast ->
                 (broadcast as? JsonObject)?.obj("media")?.str("shortName")?.let(::add)
             }
+            comp.str("broadcast")?.split('/')?.let(::addAll)
         }
     }.map(String::trim).filter(String::isNotBlank).distinctBy(String::lowercase)
 
