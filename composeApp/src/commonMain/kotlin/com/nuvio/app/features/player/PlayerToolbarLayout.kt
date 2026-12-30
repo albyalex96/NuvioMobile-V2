@@ -13,6 +13,7 @@ enum class PlayerToolbarButton(val storageId: String, val topBar: Boolean = fals
     CHAPTERS("chapters"),
     LIVE_CHANNELS("live_channels"),
     LIVE_GUIDE("live_guide"),
+    MATCH_DETAILS("match_details"),
     SWITCH_ENGINE("switch_engine"),
     SPEED("speed"),
     RESIZE("resize"),

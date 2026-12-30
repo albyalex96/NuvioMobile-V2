@@ -1,5 +1,9 @@
 package com.nuvio.app
 
+import com.nuvio.app.features.player.sanitizePlaybackResponseHeaders
+import com.nuvio.app.features.player.sanitizePlaybackHeaders
+import com.nuvio.app.features.livetv.LiveTvSportsStreamPlayback
+import com.nuvio.app.features.livetv.LiveTvSportsAddonEvent
 import com.nuvio.app.core.logging.StartupSplash
 import com.nuvio.app.core.compat.appIo
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -1653,6 +1657,58 @@ internal fun MainAppContent(
             }
         }
 
+        val onLiveTvSportsStreamsClick: (LiveTvSportsAddonEvent) -> Unit = { event ->
+            launchPlaybackWithDownloadPreference(
+                type = event.type,
+                videoId = event.id,
+                parentMetaId = event.id,
+                parentMetaType = "live",
+                title = event.name,
+                logo = null,
+                poster = event.poster,
+                background = event.poster,
+                seasonNumber = null,
+                episodeNumber = null,
+                episodeTitle = null,
+                episodeThumbnail = null,
+                pauseDescription = null,
+                resumePositionMs = null,
+                resumeProgressFraction = null,
+                manualSelection = true,
+                startFromBeginning = true,
+            )
+        }
+
+        val onLiveTvSportsStreamPlay: (LiveTvSportsStreamPlayback) -> Unit = play@{ playback ->
+            val event = playback.event
+            val stream = playback.stream
+            val sourceUrl = stream.playableDirectUrl ?: return@play
+            val playerLaunch = PlayerLaunch(
+                profileId = activePlaybackProfileId,
+                title = event.name,
+                sourceUrl = sourceUrl,
+                sourceHeaders = sanitizePlaybackHeaders(stream.behaviorHints.proxyHeaders?.request),
+                sourceResponseHeaders = sanitizePlaybackResponseHeaders(stream.behaviorHints.proxyHeaders?.response),
+                externalSubtitles = stream.externalSubtitles,
+                streamType = stream.streamType,
+                poster = event.poster,
+                background = event.poster,
+                streamTitle = stream.streamLabel,
+                streamSubtitle = stream.streamSubtitle,
+                bingeGroup = stream.behaviorHints.bingeGroup,
+                providerName = stream.addonName,
+                providerAddonId = stream.addonId,
+                contentType = event.type,
+                videoId = event.id,
+                parentMetaId = event.id,
+                parentMetaType = "live",
+                sourceFilename = stream.behaviorHints.filename,
+                stream = stream,
+            )
+            val launchId = PlayerLaunchStore.put(playerLaunch)
+            navController.navigate(PlayerRoute(launchId = launchId, title = playerLaunch.title))
+        }
+
         val onLiveTvVodClick: (LiveTvVodPlayback) -> Unit = { vod ->
             val launchId = PlayerLaunchStore.put(
                 PlayerLaunch(
@@ -1957,6 +2013,8 @@ internal fun MainAppContent(
                                 onLiveTvChannelExternalClick = onLiveTvChannelExternalClick,
                                 onLiveTvChannelPrivateClick = onLiveTvChannelPrivateClick,
                                 onLiveTvVodClick = onLiveTvVodClick,
+                                onLiveTvSportsStreamsClick = onLiveTvSportsStreamsClick,
+                                onLiveTvSportsStreamPlay = onLiveTvSportsStreamPlay,
                                 onSwitchProfile = onSwitchProfile,
                                 onEditProfile = onEditProfile,
                                 onSettingsPageClick = if (useNativeNavigation && !isTabletLayout) {

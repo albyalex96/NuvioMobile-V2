@@ -44,8 +44,7 @@ internal fun PlayerScreenRuntime.updatePlaybackSnapshot(
     }
     if (playbackSnapshotKey != playbackKey) playbackEndGuard.onLoad(activeInitialPositionMs)
     val alreadyStopped = playbackSnapshotKey == playbackKey && playbackSnapshot.endedEarly
-    // Live channels have no end to reach.
-    playbackSnapshot = if (isLiveTvPlayback) timed else playbackEndGuard.resolve(timed)
+    playbackSnapshot = if (isLiveSource) timed else playbackEndGuard.resolve(timed)
     playbackSnapshotKey = playbackKey
     playbackSnapshotMark = TimeSource.Monotonic.markNow()
     if (playbackSnapshot.endedEarly && !alreadyStopped) onStreamEndedEarly()
@@ -72,6 +71,7 @@ private fun PlayerScreenRuntime.onStreamEndedEarly() {
     if (castSessionId == null) removeFailedStreamFromCache()
     scope.launch {
         val message = getString(Res.string.player_error_stream_ended_early)
+        if (trySportsFallbackAfterError(message)) return@launch
         if (playbackSnapshot.endedEarly) errorMessage = message
     }
 }
@@ -239,10 +239,10 @@ internal val PlayerScreenRuntime.isLocalFilePlayback: Boolean
 
 // Live TV channels and unlinked local files have no watch progress and are never scrobbled,
 // and nothing is recorded or scrobbled while private viewing is on (globally, or for the
-// movie/episode chosen with "Watch privately").
+// movie/episode chosen with "Watch privately"). Games opened from the Sports section neither.
 internal val PlayerScreenRuntime.shouldTrackWatchProgress: Boolean
     get() = !isLiveTvPlayback && !isLocalFilePlayback && !playerSettingsUiState.privateViewingEnabled &&
-        !isPrivateViewingActiveItem
+        !isPrivateViewingActiveItem && sportsSession == null
 
 /** The item playing now is the one launched with "Watch privately" (not the next episodes). */
 internal val PlayerScreenRuntime.isPrivateViewingActiveItem: Boolean

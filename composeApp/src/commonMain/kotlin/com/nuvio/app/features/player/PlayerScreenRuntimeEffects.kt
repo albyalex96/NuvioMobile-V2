@@ -121,6 +121,7 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         showSourcesPanel = false
         showEpisodesPanel = false
         showChaptersPanel = false
+        showMatchPanel = false
         episodeStreamsPanelState = EpisodeStreamsPanelState()
         PlayerStreamsRepository.clearEpisodeStreams()
         SubtitleRepository.clear()
@@ -390,6 +391,7 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
     BindPartyEffects()
     BindDiscordRpcEffects()
     BindPlayerLifecycleEffects()
+    BindSportsFallbackEffects(isLoading = playbackSnapshot.isLoading)
 
     DisposableEffect(activeSourceUrl) {
         val effectSourceUrl = activeSourceUrl
@@ -825,6 +827,7 @@ internal fun PlayerScreenRuntime.removeFailedStreamFromCache() {
 
 internal fun PlayerScreenRuntime.tryRefreshCredentialedSourceAfterError(message: String?): Boolean {
     if (ServerStreams.isServerSourceId(activeProviderAddonId)) return retryServerSourceAfterError(message)
+    if (sportsSession != null) return false
     val failedUrl = activeSourceUrl
     if (!failedUrl.hasLikelyExpiringPlaybackCredentials()) return false
     if (credentialRefreshJob?.isActive == true) return true

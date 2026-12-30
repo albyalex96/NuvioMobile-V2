@@ -1,5 +1,11 @@
 package com.nuvio.app.features.player
 
+import nuvio.composeapp.generated.resources.live_tv_sports_hub_highlights
+import nuvio.composeapp.generated.resources.live_tv_section_channels
+import nuvio.composeapp.generated.resources.Res
+import com.nuvio.app.features.streams.StreamsEmptyStateReason
+import com.nuvio.app.features.livetv.LiveTvSportsSessions
+import com.nuvio.app.features.livetv.LiveTvSportsSession
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.features.addons.AddonRepository
@@ -94,6 +100,10 @@ object PlayerStreamsRepository {
         forceRefresh: Boolean = false,
         parentMetaId: String? = null,
     ) {
+        LiveTvSportsSessions.find(parentMetaId)?.let { session ->
+            loadSportsSources(session, forceRefresh)
+            return
+        }
         fetchStreams(
             type = type,
             videoId = videoId,
@@ -107,6 +117,31 @@ object PlayerStreamsRepository {
             jobHolder = { sourceJob },
             setJob = { sourceJob = it },
         )
+    }
+
+    /** The channels and the streams of the game being watched. */
+    private fun loadSportsSources(session: LiveTvSportsSession, forceRefresh: Boolean) {
+        val requestKey = "sports::${session.event.key}"
+        if (!forceRefresh && sourceRequestKey == requestKey && sourceJob?.isActive == true) return
+        sourceRequestKey = requestKey
+        sourceJob?.cancel()
+        sourceJob = scope.launch(Dispatchers.Main.immediate) {
+            session.load(
+                forceRefresh = forceRefresh,
+                channelsName = getString(Res.string.live_tv_section_channels),
+                videosName = getString(Res.string.live_tv_sports_hub_highlights),
+            ) { groups, isLoading ->
+                _sourceState.update { current ->
+                    StreamsUiState(
+                        groups = groups,
+                        activeAddonIds = groups.mapTo(mutableSetOf()) { it.addonId },
+                        selectedFilter = current.selectedFilter?.takeIf { filter -> groups.any { it.addonId == filter } },
+                        isAnyLoading = isLoading,
+                        emptyStateReason = StreamsEmptyStateReason.NoStreamsFound.takeIf { !isLoading && groups.isEmpty() },
+                    )
+                }
+            }
+        }
     }
 
     fun loadEpisodeStreams(

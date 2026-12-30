@@ -321,6 +321,11 @@ internal fun PlayerScreenRuntime.switchToSource(
     stream: StreamItem,
     saveForReuse: Boolean = true,
 ) {
+    sportsSession?.channel(stream)?.let { channel ->
+        switchToLiveChannel(channel)
+        return
+    }
+    if (renewSportsLinkForPlayer(stream) { switchToSource(it, saveForReuse = false) }) return
     // An engine link ends with its session, so it is never kept for reuse.
     val shownSources = PlayerStreamsRepository.sourceState.value.allStreams
     if (prepareUsenetForPlayer(stream, activeSeasonNumber, activeEpisodeNumber, shownSources) { switchToSource(it, saveForReuse = false) }) return
@@ -359,13 +364,19 @@ internal fun PlayerScreenRuntime.switchToSource(
         activeSourceIdentityKey = sourceIdentityKey ?: activeSourceIdentityKey
         return
     }
-    val currentPositionMs = playbackSnapshot.positionMs.coerceAtLeast(0L)
+    val currentPositionMs = if (sportsSession != null) {
+        sourceSwitchPositionMs(stream) ?: 0L
+    } else {
+        playbackSnapshot.positionMs.coerceAtLeast(0L)
+    }
     flushWatchProgress()
     stopActiveP2pStream()
     // A newer engine session has already replaced it; otherwise the source it played is left.
     UsenetPlayback.release(activeSourceUrl)
+    leaveSportsChannel()
     val currentVideoId = activeVideoId
-    if (saveForReuse && playerSettingsUiState.streamReuseLastLinkEnabled && currentVideoId != null) {
+    // The links of a game are short-lived, and the game is over the next time.
+    if (saveForReuse && playerSettingsUiState.streamReuseLastLinkEnabled && currentVideoId != null && sportsSession == null) {
         saveDirectStreamForReuse(stream, url, currentVideoId, activeSeasonNumber, activeEpisodeNumber)
     }
     externalSubtitles = stream.externalSubtitles
@@ -579,6 +590,7 @@ internal fun PlayerScreenRuntime.playNextEpisode(automatic: Boolean = false) {
 private val liveTvPlayerLog = Logger.withTag("LiveTv")
 
 internal fun PlayerScreenRuntime.switchToLiveChannel(channel: LiveTvChannel) {
+    resetSportsFallback()
     scope.launch {
         val playableChannel = runCatching { LiveTvRepository.prepareForPlayback(channel) }
             .onFailure { error ->
@@ -590,11 +602,12 @@ internal fun PlayerScreenRuntime.switchToLiveChannel(channel: LiveTvChannel) {
     }
 }
 
-private fun PlayerScreenRuntime.switchToPreparedLiveChannel(channel: LiveTvChannel) {
+internal fun PlayerScreenRuntime.switchToPreparedLiveChannel(channel: LiveTvChannel) {
     LiveTvRepository.markChannelWatched(channel)
     resetLiveTvStillWatchingTimer()
     showLiveChannelsPanel = false
     showChaptersPanel = false
+    showMatchPanel = false
     controlsVisible = true
 
     if (channel.streamUrl == activeSourceUrl) {
@@ -632,7 +645,7 @@ private fun PlayerScreenRuntime.switchToPreparedLiveChannel(channel: LiveTvChann
 }
 
 internal fun PlayerScreenRuntime.openSourcesPanel() {
-    val vid = activeVideoId ?: return
+    val vid = sourcesVideoId ?: return
     PlayerStreamsRepository.loadSources(
         type = contentType ?: parentMetaType,
         parentMetaId = parentMetaId,
@@ -644,6 +657,7 @@ internal fun PlayerScreenRuntime.openSourcesPanel() {
     showEpisodesPanel = false
     showLiveChannelsPanel = false
     showChaptersPanel = false
+    showMatchPanel = false
     controlsVisible = false
 }
 
@@ -657,11 +671,13 @@ internal fun PlayerScreenRuntime.openEpisodesPanel() {
     showSourcesPanel = false
     showLiveChannelsPanel = false
     showChaptersPanel = false
+    showMatchPanel = false
     controlsVisible = false
 }
 
 internal fun PlayerScreenRuntime.openChaptersPanel() {
     showChaptersPanel = true
+    showMatchPanel = false
     showSourcesPanel = false
     showEpisodesPanel = false
     showLiveChannelsPanel = false
@@ -673,6 +689,7 @@ internal fun PlayerScreenRuntime.seekToChapter(chapter: PlayerChapter) {
     val requestedMs = chapter.startMs.coerceAtLeast(0L)
     val targetMs = if (isPartyControlLocked) ownSeekTarget(requestedMs) else requestedMs
     showChaptersPanel = false
+    showMatchPanel = false
     controlsVisible = true
     if (targetMs == null) return
     Logger.d("PlayerChapters") { "Seek to chapter at ${targetMs}ms" }
@@ -690,6 +707,7 @@ private fun PlayerScreenRuntime.resetEpisodePanelAndNextEpisodeState() {
     showEpisodesPanel = false
     showLiveChannelsPanel = false
     showChaptersPanel = false
+    showMatchPanel = false
     episodeStreamsPanelState = EpisodeStreamsPanelState()
     cancelNextEpisodeAutoPlay()
     PlayerStreamsRepository.clearEpisodeStreams()

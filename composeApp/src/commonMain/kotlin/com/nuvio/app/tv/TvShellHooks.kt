@@ -645,7 +645,7 @@ internal fun PlayerScreenRuntime.BindTvPlayerRemote() {
 
 /** A panel, modal or blocking prompt of the player is open: it owns the remote keys. */
 private fun PlayerScreenRuntime.tvOverlayOpen(): Boolean =
-    showSourcesPanel || showEpisodesPanel || showLiveChannelsPanel || showChaptersPanel ||
+    showSourcesPanel || showEpisodesPanel || showLiveChannelsPanel || showChaptersPanel || showMatchPanel ||
         showSubmitIntroModal || showAudioModal || showSubtitleModal ||
         showVideoSettingsModal || showStillWatchingPrompt || showPartyPanel ||
         pendingP2pSwitch != null || errorMessage != null || postPlay.uiState.isVisible
@@ -664,6 +664,7 @@ private fun PlayerScreenRuntime.closeTvMenus() {
     showEpisodesPanel = false
     showLiveChannelsPanel = false
     showChaptersPanel = false
+    showMatchPanel = false
 }
 
 /**

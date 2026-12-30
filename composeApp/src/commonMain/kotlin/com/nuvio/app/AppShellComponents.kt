@@ -1,5 +1,8 @@
 package com.nuvio.app
 
+import com.nuvio.app.features.home.PosterShape
+import com.nuvio.app.features.livetv.LiveTvSportsStreamPlayback
+import com.nuvio.app.features.livetv.LiveTvSportsAddonEvent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -109,6 +112,9 @@ internal data class AppTabActions(
     val onLiveTvChannelExternalClick: (LiveTvChannel) -> Unit = {},
     val onLiveTvChannelPrivateClick: (LiveTvChannel) -> Unit = {},
     val onLiveTvVodClick: (LiveTvVodPlayback) -> Unit = {},
+    /** Sports: the stream list, and one stream, that an addon has for a game. */
+    val onLiveTvSportsStreamsClick: (LiveTvSportsAddonEvent) -> Unit = {},
+    val onLiveTvSportsStreamPlay: (LiveTvSportsStreamPlayback) -> Unit = {},
     val onSwitchProfile: (() -> Unit)? = null,
     val onEditProfile: (() -> Unit)? = null,
     val onSettingsPageClick: ((pageName: String, title: String) -> Unit)? = null,
@@ -201,6 +207,24 @@ internal fun AppTabHost(
                     onVodClick = actions.onLiveTvVodClick,
                     onChannelExternalClick = actions.onLiveTvChannelExternalClick,
                     onChannelPrivateClick = actions.onLiveTvChannelPrivateClick,
+                    onSportsEventClick = { event ->
+                        val openDetails = actions.onPosterClick
+                        if (event.opensDetails && openDetails != null) {
+                            openDetails(
+                                MetaPreview(
+                                    id = event.id,
+                                    type = event.type,
+                                    name = event.name,
+                                    poster = event.poster,
+                                    posterShape = if (event.landscape) PosterShape.Landscape else PosterShape.Poster,
+                                ),
+                            )
+                        } else {
+                            actions.onLiveTvSportsStreamsClick(event)
+                        }
+                    },
+                    onSportsStreamsClick = actions.onLiveTvSportsStreamsClick,
+                    onSportsStreamPlay = actions.onLiveTvSportsStreamPlay,
                 )
             }
 

@@ -27,7 +27,7 @@ internal fun PlayerScreenRuntime.BindPostPlayRecommendationEffects() {
         nextEpisodeHasAired = nextEpisodeInfo?.hasAired,
         nextEpisodeAutoPlayActive = nextEpisodeAutoPlaySearching || nextEpisodeAutoPlayCountdown != null,
         hasError = errorMessage != null,
-        blocked = isScrubbingTimeline || showSourcesPanel || showEpisodesPanel || showChaptersPanel ||
+        blocked = isScrubbingTimeline || showSourcesPanel || showEpisodesPanel || showChaptersPanel || showMatchPanel ||
             showLiveChannelsPanel || showSubmitIntroModal || showAudioModal || showSubtitleModal ||
             showVideoSettingsModal || showPartyPanel || showCastPicker || showStillWatchingPrompt ||
             pendingP2pSwitch != null,

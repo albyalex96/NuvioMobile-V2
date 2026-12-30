@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player
 
+import androidx.compose.material.icons.rounded.EmojiEvents
+import nuvio.composeapp.generated.resources.player_match_details
 import androidx.compose.material.icons.rounded.Schedule
 import nuvio.composeapp.generated.resources.live_tv_player_guide
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -159,6 +161,7 @@ internal fun PlayerControlActions(
     onChaptersClick: (() -> Unit)? = null,
     onLiveChannelsClick: (() -> Unit)? = null,
     onLiveGuideClick: (() -> Unit)? = null,
+    onMatchDetailsClick: (() -> Unit)? = null,
     onNextEpisodeClick: (() -> Unit)?,
     onSwitchEngineClick: (() -> Unit)?,
     onSpeedClick: () -> Unit,
@@ -212,6 +215,12 @@ internal fun PlayerControlActions(
             put(PlayerToolbarButton.LIVE_GUIDE, PlayerControlAction(
                 stringResource(Res.string.live_tv_player_guide), it,
                 icon = Icons.Rounded.Schedule,
+            ))
+        }
+        onMatchDetailsClick?.let {
+            put(PlayerToolbarButton.MATCH_DETAILS, PlayerControlAction(
+                stringResource(Res.string.player_match_details), it,
+                icon = Icons.Rounded.EmojiEvents,
             ))
         }
         onSwitchEngineClick?.let {

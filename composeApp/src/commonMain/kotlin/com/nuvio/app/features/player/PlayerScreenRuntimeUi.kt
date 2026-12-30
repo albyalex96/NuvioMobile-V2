@@ -210,7 +210,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi() {
                     refreshAudioTracksIfChanged()
                     if (!snapshot.isLoading) initialLoadCompleted = true
                     if (snapshot.isPlaying && !snapshot.isLoading) UsenetPlayback.onFirstFrame(activeSourceUrl)
-                    if (playbackSnapshot.isEnded) {
+                    if (playbackSnapshot.isEnded && !trySportsFallbackAfterEnd()) {
                         shouldPlay = false
                         controlsVisible = !playerControlsLocked
                     }
@@ -220,6 +220,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi() {
                     // A receiver failure says nothing about the link (usually format/codec), so the
                     // credential refresh and the reuse cache only react to local playback errors.
                     val castError = castSessionId != null
+                    if (message != null && !castError && trySportsFallbackAfterError(message)) {
+                        return@onError
+                    }
                     if (message != null && !castError && tryRefreshCredentialedSourceAfterError(message)) {
                         return@onError
                     }
@@ -494,7 +497,16 @@ private fun PlayerScreenRuntime.RenderPlayerControls(displayedPositionMs: Long, 
             } else {
                 null
             },
-            onSourcesClick = if (!isLiveTvPlayback && activeVideoId != null) { { openSourcesPanel() } } else null,
+            onSourcesClick = if ((!isLiveTvPlayback || sportsSession?.hasSources == true) && sourcesVideoId != null) {
+                { openSourcesPanel() }
+            } else {
+                null
+            },
+            onMatchDetailsClick = if (sportsSession?.hasMatchDetails == true) {
+                { openMatchPanel() }
+            } else {
+                null
+            },
             onEpisodesClick = if (isSeries) { { openEpisodesPanel() } } else null,
             onChaptersClick = if (playbackSnapshot.chapters.isNotEmpty()) { { openChaptersPanel() } } else null,
             onLiveChannelsClick = if (isLiveTvPlayback) {
@@ -756,9 +768,12 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         activeSourceUrl = activeSourceUrl,
         activeStreamTitle = activeStreamTitle,
         onSourceFilterSelected = PlayerStreamsRepository::selectSourceFilter,
-        onSourceStreamSelected = { stream -> switchToSource(stream) },
+        onSourceStreamSelected = { stream ->
+            resetSportsFallback()
+            switchToSource(stream)
+        },
         onReloadSources = {
-            val vid = activeVideoId
+            val vid = sourcesVideoId
             if (vid != null) {
                 PlayerStreamsRepository.loadSources(
                     type = contentType ?: parentMetaType,
@@ -884,6 +899,17 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
             controlsVisible = true
         },
     )
+
+    sportsSession?.takeIf { it.hasMatchDetails }?.let { session ->
+        PlayerMatchPanel(
+            visible = showMatchPanel,
+            session = session,
+            onDismiss = {
+                showMatchPanel = false
+                controlsVisible = true
+            },
+        )
+    }
 
     if (isLiveTvPlayback) {
         val liveTvState by LiveTvRepository.uiState.collectAsStateWithLifecycle()

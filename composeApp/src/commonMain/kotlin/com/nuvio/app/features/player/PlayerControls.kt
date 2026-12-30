@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player
 
+import androidx.compose.material.icons.rounded.EmojiEvents
+import nuvio.composeapp.generated.resources.player_match_details
 import androidx.compose.material.icons.rounded.Schedule
 import nuvio.composeapp.generated.resources.live_tv_player_guide
 import com.nuvio.app.core.format.formatEpisodeCodeWithSelectedFormat
@@ -138,6 +140,7 @@ internal fun PlayerControlsShell(
     onChaptersClick: (() -> Unit)? = null,
     onLiveChannelsClick: (() -> Unit)? = null,
     onLiveGuideClick: (() -> Unit)? = null,
+    onMatchDetailsClick: (() -> Unit)? = null,
     onOpenInExternalPlayer: (() -> Unit)? = null,
     onSubmitIntroClick: (() -> Unit)? = null,
     onSwitchEngineClick: (() -> Unit)? = null,
@@ -315,6 +318,7 @@ internal fun PlayerControlsShell(
                     onChaptersClick = onChaptersClick,
                     onLiveChannelsClick = onLiveChannelsClick,
                     onLiveGuideClick = onLiveGuideClick,
+                    onMatchDetailsClick = onMatchDetailsClick,
                     modifier = Modifier
                         .onSizeChanged { size -> legacyProgressHeight = with(density) { size.height.toDp() } }
                         .align(Alignment.BottomCenter)
@@ -415,6 +419,7 @@ internal fun PlayerControlsShell(
                         onChaptersClick = onChaptersClick,
                         onLiveChannelsClick = onLiveChannelsClick,
                         onLiveGuideClick = onLiveGuideClick,
+                        onMatchDetailsClick = onMatchDetailsClick,
                         onNextEpisodeClick = onNextEpisodeClick,
                         onSwitchEngineClick = onSwitchEngineClick,
                         onSpeedClick = onSpeedClick,
@@ -868,6 +873,7 @@ private fun ProgressControls(
     onChaptersClick: (() -> Unit)? = null,
     onLiveChannelsClick: (() -> Unit)? = null,
     onLiveGuideClick: (() -> Unit)? = null,
+    onMatchDetailsClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val aspectRatioPainter = appIconPainter(AppIconResource.PlayerAspectRatio)
@@ -981,6 +987,13 @@ private fun ProgressControls(
                             label = stringResource(Res.string.live_tv_player_guide),
                             icon = Icons.Rounded.Schedule,
                             onClick = onLiveGuideClick,
+                        )
+                    }
+                    if (onMatchDetailsClick != null) {
+                        PlayerActionPillButton(
+                            label = stringResource(Res.string.player_match_details),
+                            icon = Icons.Rounded.EmojiEvents,
+                            onClick = onMatchDetailsClick,
                         )
                     }
                 }

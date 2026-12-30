@@ -33,6 +33,12 @@ internal data class LiveTvSportsWindow(val days: List<String>) {
     companion object {
         fun around(nowMillis: Long): LiveTvSportsWindow =
             LiveTvSportsWindow((-1..2).map { sportsDayKey(nowMillis + it * DAY_MILLIS) })
+
+        /** The days ESPN files the games of one local day under: it counts them in US Eastern time. */
+        fun ofLocalDay(startMillis: Long, endMillis: Long): LiveTvSportsWindow {
+            val first = sportsDayKey(startMillis - 5 * HOUR_MILLIS)
+            return LiveTvSportsWindow(listOf(first, sportsDayKey(endMillis - 1)).distinct())
+        }
     }
 }
 
@@ -82,6 +88,7 @@ internal object LiveTvSportsFeeds {
             LiveTvSportsFeed.CricketPanel -> cricketPanel(league, window)
             is LiveTvSportsFeed.HockeyTech -> hockeyTech(league, feed.code, window)
             is LiveTvSportsFeed.Milb -> milb(league, feed.sportId, window)
+            LiveTvSportsFeed.MotoGp -> motoGp(league, window)
             is LiveTvSportsFeed.Fixtures -> fixtures(league, feed.slug)
         }
 
@@ -99,8 +106,8 @@ internal object LiveTvSportsFeeds {
         val results = window.days.map { day ->
             async {
                 runCatching {
-                    val root = parse(get("$ESPN${feed.path}/scoreboard?dates=$day${feed.query}"))
-                    root?.arr("events").orEmpty().mapNotNull { parseEspnEvent(it as? JsonObject ?: return@mapNotNull null, league) }
+                    LiveTvSportsEspn.get("$ESPN${feed.path}/scoreboard?dates=$day${feed.query}", headers)
+                        .arr("events").flatMap { parseEspnEvents(it as? JsonObject ?: return@flatMap emptyList(), league) }
                 }.onFailure { error ->
                     if (error is CancellationException) throw error
                     log.d { "ESPN ${league.id} $day failed: ${error.message}" }
@@ -108,27 +115,101 @@ internal object LiveTvSportsFeeds {
             }
         }.awaitAll()
         if (results.all { it.isFailure }) throw results.first().exceptionOrNull()!!
-        results.flatMap { it.getOrNull().orEmpty() }
+        results.flatMap { it.getOrNull().orEmpty() }.distinctBy { it.id }
+    }
+
+    /** Every game of [event]: one, except for tournaments (their matches) and race weekends (their sessions). */
+    private fun parseEspnEvents(event: JsonObject, league: LiveTvSportsLeague): List<LiveTvSportsEvent> = when {
+        league.sport == LiveTvSport.Tennis -> parseTennisMatches(event, league).ifEmpty { listOfNotNull(parseEspnEvent(event, league)) }
+        league.sport == LiveTvSport.Racing -> parseRaceSessions(event, league).ifEmpty { listOfNotNull(parseEspnEvent(event, league)) }
+        else -> listOfNotNull(parseEspnEvent(event, league))
     }
 
     internal fun parseEspnEvent(event: JsonObject, league: LiveTvSportsLeague, fullNames: Boolean = false): LiveTvSportsEvent? {
         val id = event.str("id") ?: return null
         val startMillis = event.str("date")?.let(::parseSportsInstant) ?: return null
         val competitions = event.arr("competitions").mapNotNull { it as? JsonObject }
-        val statusType = (event.obj("status") ?: competitions.firstOrNull()?.obj("status"))?.obj("type")
-        val state = when (statusType?.str("state")) {
-            "in" -> LiveTvSportsState.Live
-            "post" -> LiveTvSportsState.Finished
-            else -> LiveTvSportsState.Upcoming
-        }
-        // Fight cards list every bout as a competition; the main event comes last. Races,
-        // tournaments and golf have a whole field: those are shown by their name only.
+        val status = event.obj("status") ?: competitions.firstOrNull()?.obj("status")
+        val fighting = league.sport == LiveTvSport.Fighting
+        // Fight cards list every bout as a competition; the main event comes last. Golf has a
+        // whole field: it is shown by its name only.
         val competition = when {
-            league.sport == LiveTvSport.Fighting -> competitions.lastOrNull()
+            fighting -> competitions.lastOrNull()
             league.isEvent -> null
             else -> competitions.firstOrNull()
         }
-        val competitors = competition?.arr("competitors").orEmpty().mapNotNull { element ->
+        val competitors = parseCompetitors(competition, league, fullNames)
+        return LiveTvSportsEvent(
+            id = id,
+            league = league,
+            name = event.str("name") ?: event.str("shortName") ?: competitors.joinToString(" vs ") { it.name },
+            startMillis = startMillis,
+            state = espnState(status),
+            statusDetail = espnStatusDetail(status),
+            competitors = competitors,
+            broadcasts = parseBroadcasts(competitions),
+            competition = event.str("name").takeIf { fighting },
+        )
+    }
+
+    /** The singles matches of a tournament. */
+    private fun parseTennisMatches(event: JsonObject, league: LiveTvSportsLeague): List<LiveTvSportsEvent> {
+        val draw = if (league.id == "tennis/wta") "womens-singles" else "mens-singles"
+        return event.arr("groupings").mapNotNull { it as? JsonObject }
+            .filter { it.obj("grouping")?.str("slug") == draw }
+            .flatMap { it.arr("competitions") }
+            .mapNotNull { element ->
+                val match = element as? JsonObject ?: return@mapNotNull null
+                val id = match.str("id") ?: return@mapNotNull null
+                val start = (match.str("date") ?: match.str("startDate"))?.let(::parseSportsInstant) ?: return@mapNotNull null
+                val competitors = parseCompetitors(match, league, fullNames = false)
+                if (competitors.size != 2 || competitors.any { it.name.equals("TBD", ignoreCase = true) }) return@mapNotNull null
+                LiveTvSportsEvent(
+                    id = id,
+                    league = league,
+                    name = competitors.joinToString(" vs ") { it.name },
+                    startMillis = start,
+                    state = espnState(match.obj("status")),
+                    statusDetail = espnStatusDetail(match.obj("status")),
+                    competitors = competitors,
+                    broadcasts = parseBroadcasts(listOf(match)),
+                    competition = event.str("name"),
+                )
+            }
+    }
+
+    private val raceSessionNames = mapOf("qual" to "Qualifying", "ss" to "Sprint Qualifying", "sr" to "Sprint")
+
+    /** Practice, qualifying and race of a weekend, each at its own time. */
+    private fun parseRaceSessions(event: JsonObject, league: LiveTvSportsLeague): List<LiveTvSportsEvent> {
+        val eventName = event.str("name") ?: event.str("shortName") ?: league.label
+        return event.arr("competitions").mapNotNull { element ->
+            val session = element as? JsonObject ?: return@mapNotNull null
+            val id = session.str("id") ?: return@mapNotNull null
+            val start = (session.str("date") ?: session.str("startDate") ?: event.str("date"))?.let(::parseSportsInstant)
+                ?: return@mapNotNull null
+            val status = session.obj("status") ?: event.obj("status")
+            val state = espnState(status)
+            val label = session.obj("type")?.str("abbreviation")?.let { raceSessionNames[it.lowercase()] ?: it }
+            val leader = session.arr("competitors").mapNotNull { it as? JsonObject }
+                .firstOrNull { it.str("order") == "1" }
+                ?.obj("athlete")
+                ?.let { it.str("shortName") ?: it.str("displayName") }
+            LiveTvSportsEvent(
+                id = id,
+                league = league,
+                name = listOfNotNull(eventName, label).joinToString(" – "),
+                startMillis = start,
+                state = state,
+                statusDetail = if (state == LiveTvSportsState.Finished && leader != null) "P1 $leader" else espnStatusDetail(status),
+                competitors = emptyList(),
+                broadcasts = parseBroadcasts(listOf(session)),
+            )
+        }
+    }
+
+    private fun parseCompetitors(competition: JsonObject?, league: LiveTvSportsLeague, fullNames: Boolean): List<LiveTvSportsCompetitor> {
+        val parsed = competition?.arr("competitors").orEmpty().mapNotNull { element ->
             val item = element as? JsonObject ?: return@mapNotNull null
             val team = item.obj("team")
             val athlete = item.obj("athlete")
@@ -136,33 +217,100 @@ internal object LiveTvSportsFeeds {
             LiveTvSportsCompetitor(
                 name = name,
                 shortName = if (fullNames) name else team?.str("shortDisplayName") ?: athlete?.str("shortName") ?: name,
-                logoUrl = team?.str("logo") ?: athlete?.obj("flag")?.str("href"),
-                score = item.str("score"),
+                logoUrl = compactEspnLogo(team?.str("logo") ?: team?.firstLogo() ?: athlete?.obj("flag")?.str("href")),
+                score = if (league.sport == LiveTvSport.Tennis) {
+                    // Sets won.
+                    item.arr("linescores").takeIf { it.isNotEmpty() }
+                        ?.count { (it as? JsonObject)?.str("winner") == "true" }
+                        ?.toString()
+                } else {
+                    // Team schedules wrap the score in an object.
+                    // Cricket adds the overs after the runs: "180/5 (20 ov, target 190)".
+                    (item.str("score") ?: item.obj("score")?.str("displayValue"))
+                        ?.let { if (league.sport == LiveTvSport.Cricket) it.substringBefore(" (") else it }
+                },
                 isHome = item.str("homeAway") == "home",
-                isWinner = (item["winner"] as? JsonPrimitive)?.contentOrNull == "true",
+                isWinner = item.str("winner") == "true",
+                teamId = team?.str("id"),
+                aliases = listOfNotNull(
+                    team?.str("name"),
+                    athlete?.str("displayName")?.substringAfterLast(' ')?.takeIf { it.length >= 4 },
+                ),
             )
-        }.sortedBy { if (it.isHome) 1 else 0 }
-        val broadcasts = buildList {
-            competitions.forEach { comp ->
-                comp.arr("broadcasts").forEach { broadcast ->
-                    (broadcast as? JsonObject)?.arr("names")?.forEach { name ->
-                        (name as? JsonPrimitive)?.contentOrNull?.let(::add)
-                    }
-                }
-                comp.arr("geoBroadcasts").forEach { broadcast ->
-                    (broadcast as? JsonObject)?.obj("media")?.str("shortName")?.let(::add)
+        }
+        return if (parsed.size == 2) parsed.sortedBy { if (it.isHome) 1 else 0 } else emptyList()
+    }
+
+    private fun parseBroadcasts(competitions: List<JsonObject>): List<String> = buildList {
+        competitions.forEach { comp ->
+            comp.arr("broadcasts").forEach { broadcast ->
+                (broadcast as? JsonObject)?.arr("names")?.forEach { name ->
+                    (name as? JsonPrimitive)?.contentOrNull?.let(::add)
                 }
             }
-        }.map(String::trim).filter(String::isNotBlank).distinctBy(String::lowercase)
-        return LiveTvSportsEvent(
-            id = id,
-            league = league,
-            name = event.str("name") ?: event.str("shortName") ?: competitors.joinToString(" vs ") { it.name },
-            startMillis = startMillis,
-            state = state,
-            statusDetail = statusType?.str("shortDetail") ?: statusType?.str("detail").orEmpty(),
-            competitors = competitors,
-            broadcasts = broadcasts,
+            comp.arr("geoBroadcasts").forEach { broadcast ->
+                (broadcast as? JsonObject)?.obj("media")?.str("shortName")?.let(::add)
+            }
+        }
+    }.map(String::trim).filter(String::isNotBlank).distinctBy(String::lowercase)
+
+    private fun espnState(status: JsonObject?): LiveTvSportsState = when (status?.obj("type")?.str("state")) {
+        "in" -> LiveTvSportsState.Live
+        "post" -> LiveTvSportsState.Finished
+        else -> LiveTvSportsState.Upcoming
+    }
+
+    private fun espnStatusDetail(status: JsonObject?): String {
+        val type = status?.obj("type")
+        return type?.str("shortDetail") ?: type?.str("detail").orEmpty()
+    }
+
+    // ------------------------------------------------------------------------------- Teams
+
+    /** The teams of an ESPN league, to pick the ones to follow. */
+    suspend fun teams(league: LiveTvSportsLeague): List<LiveTvSportsTeam> =
+        parseEspnTeams(LiveTvSportsEspn.get("$ESPN${league.path}/teams?limit=1000", headers), league)
+
+    internal fun parseEspnTeams(root: JsonObject, league: LiveTvSportsLeague): List<LiveTvSportsTeam> =
+        root.arr("sports").flatMap { (it as? JsonObject)?.arr("leagues").orEmpty() }
+            .flatMap { (it as? JsonObject)?.arr("teams").orEmpty() }
+            .mapNotNull { entry ->
+                val team = (entry as? JsonObject)?.obj("team") ?: return@mapNotNull null
+                val id = team.str("id") ?: return@mapNotNull null
+                val name = team.str("displayName") ?: team.str("name") ?: return@mapNotNull null
+                LiveTvSportsTeam(id, league.id, name, compactEspnLogo(team.str("logo") ?: team.firstLogo()))
+            }
+            .distinctBy { it.id }
+            .sortedBy { it.name.lowercase() }
+
+    /** The games of one team, played and to come, in every competition ESPN lists them under. */
+    suspend fun schedule(team: LiveTvSportsTeam): List<LiveTvSportsEvent> {
+        val league = liveTvSportsLeague(team.leagueId)?.takeIf { it.hasTeams } ?: return emptyList()
+        val base = "$ESPN${league.path}/teams/${team.id}/schedule"
+        // Soccer answers the results and the fixtures apart.
+        val urls = if (league.sport == LiveTvSport.Soccer) listOf(base, "$base?fixture=true") else listOf(base)
+        val results = urls.map { url ->
+            runCatching {
+                LiveTvSportsEspn.get(url, headers).arr("events").mapNotNull { element ->
+                    val event = element as? JsonObject ?: return@mapNotNull null
+                    val source = event.obj("league") ?: (event.arr("competitions").firstObj())?.obj("league")
+                    parseEspnEvent(event, scheduleLeague(source, league))
+                }
+            }.onFailure { if (it is CancellationException) throw it }
+        }
+        if (results.all { it.isFailure }) throw results.first().exceptionOrNull()!!
+        return results.flatMap { it.getOrNull().orEmpty() }
+    }
+
+    /** The competition a scheduled game belongs to, also when the catalogue doesn't have it. */
+    private fun scheduleLeague(source: JsonObject?, league: LiveTvSportsLeague): LiveTvSportsLeague {
+        val slug = source?.str("slug") ?: return league
+        val path = "${league.path.substringBefore('/')}/$slug"
+        return liveTvSportsLeague(path) ?: LiveTvSportsLeague(
+            id = path,
+            label = source.str("name") ?: source.str("shortName") ?: league.label,
+            sport = league.sport,
+            feed = LiveTvSportsFeed.Espn(path),
         )
     }
 
@@ -331,6 +479,17 @@ internal object LiveTvSportsFeeds {
         )
     }
 
+    // ------------------------------------------------------------------------------- MotoGP
+
+    private suspend fun motoGp(league: LiveTvSportsLeague, window: LiveTvSportsWindow): List<LiveTvSportsEvent> = try {
+        LiveTvSportsMotoGp.sessions(league, window) { url, maxAge -> json.parseToJsonElement(getCached(url, maxAge)) }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        log.w { "MotoGP sessions failed, using the calendar: ${error.message}" }
+        fixtures(league, "motogp")
+    }
+
     // ------------------------------------------------------------------------------- sporting-events.org
 
     /** Event dates (some with a time) for sports ESPN doesn't cover. The file changes rarely. */
@@ -402,6 +561,17 @@ internal fun parseSportsInstant(value: String): Long? {
     val sign = if (zone.first() == '-') -1 else 1
     return local - sign * offsetMinutes * MINUTE_MILLIS
 }
+
+private const val ESPN_IMAGE_HOST = "https://a.espncdn.com/"
+
+/** ESPN's logos are 500 px wide: a small version is enough in the lists. */
+internal fun compactEspnLogo(url: String?): String? {
+    if (url == null || !url.startsWith(ESPN_IMAGE_HOST + "i/")) return url
+    val path = url.removePrefix(ESPN_IMAGE_HOST).substringBefore('?')
+    return "${ESPN_IMAGE_HOST}combiner/i?img=/$path&w=96&h=96"
+}
+
+private fun JsonObject.firstLogo(): String? = arr("logos").firstNotNullOfOrNull { (it as? JsonObject)?.str("href") }
 
 private fun JsonObject.str(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotBlank)
 private fun JsonObject.obj(key: String) = this[key] as? JsonObject

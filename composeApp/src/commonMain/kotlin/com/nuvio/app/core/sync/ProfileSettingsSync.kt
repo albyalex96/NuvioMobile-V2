@@ -1,5 +1,6 @@
 package com.nuvio.app.core.sync
 
+import com.nuvio.app.features.livetv.LiveTvSportsFollows
 import com.nuvio.app.features.livetv.LiveTvProfileSync
 import com.nuvio.app.features.livetv.LiveTvRepository
 import com.nuvio.app.features.livetv.LiveTvRecordingsRepository
@@ -249,6 +250,7 @@ object ProfileSettingsSync {
                 .distinctUntilChanged(),
             LiveTvRepository.uiState.map { "live_tv_${LiveTvProfileSync.syncSignature(it)}" }.distinctUntilChanged(),
             LiveTvSportsSettingsRepository.settings.map(LiveTvSportsSettingsRepository::syncSignature).distinctUntilChanged(),
+            LiveTvSportsFollows.state.map(LiveTvSportsFollows::syncSignature).distinctUntilChanged(),
             LiveTvSportsRemindersRepository.options.map(LiveTvSportsRemindersRepository::syncSignature).distinctUntilChanged(),
             LiveTvRecordingsRepository.options.map(LiveTvRecordingsRepository::syncSignature).distinctUntilChanged(),
             HomeCatalogSettingsRepository.uiState.map(HomeHeroProfileSync::syncSignature).distinctUntilChanged(),
@@ -328,6 +330,7 @@ object ProfileSettingsSync {
                         DnsOverHttpsRepository.exportToSyncPayload() +
                         LiveTvProfileSync.exportToSyncPayload() +
                         LiveTvSportsSettingsRepository.exportToSyncPayload() +
+                        LiveTvSportsFollows.exportToSyncPayload() +
                         LiveTvSportsRemindersRepository.exportToSyncPayload() +
                         LiveTvRecordingsRepository.exportToSyncPayload() +
                         HomeHeroProfileSync.exportToSyncPayload() +
@@ -410,6 +413,8 @@ object ProfileSettingsSync {
         LiveTvProfileSync.applyFromSyncPayload(blob.features.streamBadgeSettings)
         LiveTvSportsSettingsRepository.onProfileChanged()
         LiveTvSportsSettingsRepository.applyFromSyncPayload(blob.features.streamBadgeSettings)
+        LiveTvSportsFollows.onProfileChanged()
+        LiveTvSportsFollows.applyFromSyncPayload(blob.features.streamBadgeSettings)
         LiveTvSportsRemindersRepository.onProfileChanged()
         LiveTvSportsRemindersRepository.applyFromSyncPayload(blob.features.streamBadgeSettings)
         LiveTvRecordingsRepository.onProfileChanged()

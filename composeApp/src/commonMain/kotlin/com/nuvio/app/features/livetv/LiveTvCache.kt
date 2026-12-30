@@ -26,6 +26,7 @@ private data class CachedLiveTvChannel(
     val streamType: String? = null,
     val stalkerCommand: String? = null,
     val epgId: String? = null,
+    val catchup: LiveTvCatchup? = null,
 )
 
 @Serializable
@@ -86,6 +87,7 @@ internal object LiveTvCacheStore {
                     streamType = channel.streamType,
                     stalkerCommand = channel.stalkerCommand,
                     epgId = channel.epgId,
+                    catchup = channel.catchup,
                 )
             },
         )
@@ -110,6 +112,7 @@ internal object LiveTvCacheStore {
                         streamType = channel.streamType,
                         stalkerCommand = channel.stalkerCommand,
                         epgId = channel.epgId,
+                        catchup = channel.catchup,
                     )
                 },
             )

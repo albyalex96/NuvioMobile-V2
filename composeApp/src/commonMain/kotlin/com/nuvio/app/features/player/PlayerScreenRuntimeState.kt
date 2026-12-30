@@ -180,6 +180,11 @@ internal class PlayerScreenRuntime(
     var showSourcesPanel by mutableStateOf(false)
     var showEpisodesPanel by mutableStateOf(false)
     var showChaptersPanel by mutableStateOf(false)
+    var showMatchPanel by mutableStateOf(false)
+    var sportsFallbackJob: Job? = null
+    val sportsFallbackTriedKeys = mutableSetOf<String>()
+    val sportsFallbackRenewedKeys = mutableSetOf<String>()
+    var sportsFallbackAttempts = 0
     var showLiveChannelsPanel by mutableStateOf(false)
     /** Programme guide of the channel playing (playback keeps going under it). */
     var showLiveGuideSheet by mutableStateOf(false)

@@ -1,52 +1,6 @@
 package com.nuvio.app.features.livetv
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FiberManualRecord
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.NotificationsNone
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.SportsSoccer
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import co.touchlab.kermit.Logger
-import com.nuvio.app.core.ui.NuvioTokens
-import com.nuvio.app.core.ui.nuvio
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,24 +11,21 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.toLocalDateTime
 import nuvio.composeapp.generated.resources.Res
-import nuvio.composeapp.generated.resources.live_tv_sports_broadcast
-import nuvio.composeapp.generated.resources.live_tv_sports_finished
-import nuvio.composeapp.generated.resources.live_tv_sports_starts_in
-import nuvio.composeapp.generated.resources.live_tv_sports_today
-import nuvio.composeapp.generated.resources.live_tv_sports_no_channels
-import nuvio.composeapp.generated.resources.live_tv_record_game
-import nuvio.composeapp.generated.resources.live_tv_sports_reminder_add
-import nuvio.composeapp.generated.resources.live_tv_sports_reminder_remove
-import org.jetbrains.compose.resources.stringResource
+import nuvio.composeapp.generated.resources.live_tv_sports_hub_paused
+import org.jetbrains.compose.resources.getString
 import kotlin.time.Clock
-import kotlin.time.Instant
+
+internal val liveTvSportsLog = Logger.withTag("LiveTvSports")
 
 // ---------------------------------------------------------------------------------------------
 // Models
@@ -89,6 +40,10 @@ data class LiveTvSportsCompetitor(
     val score: String?,
     val isHome: Boolean,
     val isWinner: Boolean,
+    /** ESPN's id of the team, which its schedule, standings and details use. */
+    val teamId: String? = null,
+    /** Other names the team or the player goes by. */
+    val aliases: List<String> = emptyList(),
 )
 
 data class LiveTvSportsEvent(
@@ -102,14 +57,38 @@ data class LiveTvSportsEvent(
     val broadcasts: List<String>,
     /** False for events that come with a date only (sporting-events.org): no start time to show. */
     val hasTime: Boolean = true,
-)
+    /** The tournament or the card the game is part of. */
+    val competition: String? = null,
+) {
+    val key: String get() = "${league.id}:$id"
+}
+
+/** A team the user can follow. */
+data class LiveTvSportsTeam(
+    val id: String,
+    val leagueId: String,
+    val name: String,
+    val logoUrl: String?,
+) {
+    val key: String get() = liveTvSportsTeamKey(leagueId, id)
+}
+
+/** Soccer and rugby teams keep their id in every competition; elsewhere it only holds in the league. */
+internal fun liveTvSportsTeamKey(leagueId: String, teamId: String): String {
+    val sport = leagueId.substringBefore('/')
+    return if (sport == "soccer" || sport == "rugby") "$sport:$teamId" else "$leagueId:$teamId"
+}
+
+internal fun LiveTvSportsEvent.teamKey(competitor: LiveTvSportsCompetitor): String? =
+    competitor.teamId?.let { liveTvSportsTeamKey(league.id, it) }
 
 data class LiveTvSportsUiState(
     val isLoading: Boolean = false,
     val hasLoaded: Boolean = false,
     val errorMessage: String? = null,
+    /** The day picked in the strip is loading (yesterday, today and tomorrow are always there). */
+    val isLoadingDay: Boolean = false,
     val events: List<LiveTvSportsEvent> = emptyList(),
-    val updatedAtMillis: Long = 0L,
 )
 
 // ---------------------------------------------------------------------------------------------
@@ -117,15 +96,40 @@ data class LiveTvSportsUiState(
 // ---------------------------------------------------------------------------------------------
 
 object LiveTvSportsRepository {
-    private val log = Logger.withTag("LiveTvSports")
+    private class Loaded(val events: List<LiveTvSportsEvent>, val fetchedAtMillis: Long, val failures: Int = 0, val error: String? = null)
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val _uiState = MutableStateFlow(LiveTvSportsUiState())
     val uiState: StateFlow<LiveTvSportsUiState> = _uiState.asStateFlow()
-    private var job: Job? = null
-
 
     /** At most this many leagues are asked at once, so a long list of leagues doesn't flood the network. */
     private const val PARALLEL_LEAGUES = 8
+    private const val MANUAL_REFRESH_GAP_MILLIS = 30_000L
+    private const val PAST_DAY_MAX_AGE_MILLIS = 12 * HOUR_MILLIS
+    private const val COMING_DAY_MAX_AGE_MILLIS = 3 * HOUR_MILLIS
+    private const val SCHEDULE_MAX_AGE_MILLIS = 3 * HOUR_MILLIS
+    private const val RETRY_MILLIS = 10 * MINUTE_MILLIS
+    private const val MAX_KEPT_DAYS = 5
+    private const val MAX_KEPT_TEAM_LISTS = 12
+
+    private val gate = Semaphore(PARALLEL_LEAGUES)
+
+    // Touched on the main thread only.
+    /** Yesterday to the day after tomorrow, by league. */
+    private val feeds = mutableMapOf<String, Loaded>()
+
+    /** The other days of the strip, by epoch day. */
+    private val days = LinkedHashMap<Long, Loaded>()
+
+    /** The games of the followed teams, by team key. */
+    private val schedules = mutableMapOf<String, Loaded>()
+    private val teamLists = LinkedHashMap<String, List<LiveTvSportsTeam>>()
+    private var followedTeams: List<LiveTvSportsTeam> = emptyList()
+    private var shownDay = 0
+    private var loadedDay = 0L
+    private var job: Job? = null
+    private var dayJob: Job? = null
+    private var scheduleJob: Job? = null
 
     /** Leagues of the last load, so a change in the settings reloads at once. */
     private var loadedSignature: String? = null
@@ -141,553 +145,217 @@ object LiveTvSportsRepository {
         return LiveTvSportsSettingsRepository.settings.value.signature()
     }
 
-    /** Refreshes when stale: every minute while something is live, otherwise every five minutes. */
+    /** Refreshes the leagues that are due: every minute with a game on, much less often otherwise. */
     fun refreshIfStale() {
-        val state = _uiState.value
-        if (state.isLoading) return
-        val now = Clock.System.now().toEpochMilliseconds()
-        val maxAge = if (state.events.any { it.state == LiveTvSportsState.Live }) MINUTE_MILLIS else 5 * MINUTE_MILLIS
-        val leaguesChanged = loadedSignature != null && loadedSignature != currentSignature()
-        if (state.hasLoaded && !leaguesChanged && now - state.updatedAtMillis < maxAge) return
-        refresh()
+        if (job?.isActive == true) return
+        val signature = currentSignature()
+        if (loadedSignature != null && loadedSignature != signature) {
+            days.clear()
+            showDay(shownDay)
+        }
+        val leaguesChanged = loadedSignature != signature
+        loadedSignature = signature
+        val today = liveTvSportsToday()
+        val now = nowMillis()
+        val due = enabledLeagues().filter { league ->
+            if (LiveTvSportsEspn.isPaused() && league.feed is LiveTvSportsFeed.Espn && feeds[league.id] != null) return@filter false
+            val feed = feeds[league.id] ?: return@filter true
+            loadedDay != today || now >= liveTvSportsNextCheckMillis(league, feed.events, feed.fetchedAtMillis, feed.failures)
+        }
+        when {
+            due.isNotEmpty() -> load(due, isVisible = feeds.isEmpty() || leaguesChanged)
+            leaguesChanged || !_uiState.value.hasLoaded -> publish(isLast = true)
+        }
     }
 
     fun refresh() {
+        loadedSignature = currentSignature()
+        val now = nowMillis()
+        val leagues = enabledLeagues().filter { league ->
+            val feed = feeds[league.id]
+            feed == null || feed.failures > 0 || now - feed.fetchedAtMillis >= MANUAL_REFRESH_GAP_MILLIS
+        }
+        days.clear()
+        schedules.clear()
+        if (leagues.isEmpty()) publish(isLast = true) else load(leagues, isVisible = true)
+        showDay(shownDay)
+        loadSchedules(followedTeams)
+    }
+
+    /** Keeps the scores of one league fresh, for the game details shown over the player. */
+    suspend fun refreshLeague(leagueId: String) {
+        val league = liveTvSportsLeague(leagueId) ?: return
+        val feed = feeds[leagueId]
+        if (feed != null && nowMillis() < liveTvSportsNextCheckMillis(league, feed.events, feed.fetchedAtMillis, feed.failures)) return
+        job?.join()
+        load(listOf(league), isVisible = false)
+        job?.join()
+    }
+
+    private fun load(leagues: List<LiveTvSportsLeague>, isVisible: Boolean) {
         job?.cancel()
-        _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+        _uiState.update { it.copy(isLoading = isVisible, errorMessage = null) }
         job = scope.launch {
-            val nowMillis = Clock.System.now().toEpochMilliseconds()
-            val window = LiveTvSportsWindow.around(nowMillis)
-            loadedSignature = currentSignature()
-            val leagues = enabledLeagues()
-            val gate = Semaphore(PARALLEL_LEAGUES)
+            val window = LiveTvSportsWindow.around(nowMillis())
+            loadedDay = liveTvSportsToday()
+            val results = fetchAll(leagues, window)
+            val fetchedAt = nowMillis()
+            results.forEach { (league, result) ->
+                val previous = feeds[league.id]
+                val error = result.exceptionOrNull()
+                feeds[league.id] = Loaded(
+                    // A league that fails keeps the games it had.
+                    events = result.getOrNull() ?: previous?.events.orEmpty(),
+                    fetchedAtMillis = fetchedAt,
+                    failures = if (error == null) 0 else (previous?.failures ?: 0) + 1,
+                    error = error?.let { it.message ?: it::class.simpleName },
+                )
+            }
+            val failed = results.count { it.second.isFailure }
+            if (failed < results.size) LiveTvSportsRemindersRepository.updateFromEvents(results.flatMap { it.second.getOrNull().orEmpty() })
+            liveTvSportsLog.i { "Loaded ${results.size} leagues, $failed failed" }
+            publish(isLast = true)
+        }
+    }
+
+    private suspend fun fetchAll(
+        leagues: List<LiveTvSportsLeague>,
+        window: LiveTvSportsWindow,
+    ): List<Pair<LiveTvSportsLeague, Result<List<LiveTvSportsEvent>>>> = withContext(Dispatchers.Default) {
+        leagues.map { league ->
+            async {
+                gate.withPermit {
+                    league to try {
+                        Result.success(LiveTvSportsFeeds.fetch(league, window))
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Throwable) {
+                        if (!error.isSportsLimit) liveTvSportsLog.w { "${league.id} failed: ${error.message}" }
+                        Result.failure(error)
+                    }
+                }
+            }
+        }.awaitAll()
+    }
+
+    /** Loads the day at [offset] from today. The days around today come with the normal refresh. */
+    fun showDay(offset: Int) {
+        shownDay = offset
+        dayJob?.cancel()
+        val epochDay = liveTvSportsToday() + offset
+        val needsLoading = offset !in -1..1 && !isDayFresh(epochDay)
+        _uiState.update { it.copy(isLoadingDay = needsLoading) }
+        if (!needsLoading) return
+        dayJob = scope.launch {
+            // The date-only calendars already come whole with the normal refresh.
+            val leagues = enabledLeagues().filterNot { it.feed is LiveTvSportsFeed.Fixtures }
+            val window = LiveTvSportsWindow.ofLocalDay(liveTvSportsDayStart(epochDay), liveTvSportsDayStart(epochDay + 1))
+            val results = fetchAll(leagues, window)
+            val hasFailures = results.any { it.second.isFailure }
+            val now = nowMillis()
+            days.remove(epochDay)
+            days[epochDay] = Loaded(
+                events = results.flatMap { it.second.getOrNull().orEmpty() },
+                // After a failure the day is asked again in a few minutes.
+                fetchedAtMillis = if (hasFailures) now - dayMaxAgeMillis(epochDay) + RETRY_MILLIS else now,
+            )
+            while (days.size > MAX_KEPT_DAYS) days.remove(days.keys.first())
+            publish()
+            _uiState.update { it.copy(isLoadingDay = false) }
+        }
+    }
+
+    private fun dayMaxAgeMillis(epochDay: Long): Long =
+        if (epochDay < liveTvSportsToday()) PAST_DAY_MAX_AGE_MILLIS else COMING_DAY_MAX_AGE_MILLIS
+
+    private fun isDayFresh(epochDay: Long): Boolean =
+        days[epochDay]?.let { nowMillis() - it.fetchedAtMillis < dayMaxAgeMillis(epochDay) } == true
+
+    /** Loads the games of the followed teams, also in leagues that are turned off. */
+    fun loadSchedules(teams: List<LiveTvSportsTeam>) {
+        followedTeams = teams
+        scheduleJob?.cancel()
+        scheduleJob = scope.launch {
+            publish()
+            val now = nowMillis()
+            val due = teams.filter { team -> schedules[team.key]?.let { now - it.fetchedAtMillis >= SCHEDULE_MAX_AGE_MILLIS } != false }
+            if (due.isEmpty()) return@launch
             val results = withContext(Dispatchers.Default) {
-                leagues.map { league ->
+                due.map { team ->
                     async {
                         gate.withPermit {
-                            try {
-                                Result.success(LiveTvSportsFeeds.fetch(league, window))
-                            } catch (error: CancellationException) {
-                                throw error
-                            } catch (error: Throwable) {
-                                log.w { "${league.id} failed: ${error.message}" }
-                                Result.failure(error)
+                            team.key to runCatching { LiveTvSportsFeeds.schedule(team) }.onFailure { error ->
+                                if (error is CancellationException) throw error
+                                liveTvSportsLog.w { "Schedule of ${team.name} failed: ${error.message}" }
                             }
                         }
                     }
                 }.awaitAll()
             }
-            val events = results
-                .flatMap { it.getOrNull().orEmpty() }
-                .filter { event ->
-                    when (event.state) {
-                        LiveTvSportsState.Live -> true
-                        // Up to two days ahead; a start more than a day gone means the feed never
-                        // marked it finished (date-only fixtures), so it's dropped.
-                        LiveTvSportsState.Upcoming -> event.startMillis - nowMillis <= 48 * HOUR_MILLIS &&
-                            nowMillis - event.startMillis <= DAY_MILLIS
-                        LiveTvSportsState.Finished -> nowMillis - event.startMillis <= 18 * HOUR_MILLIS
-                    }
-                }
-                .distinctBy { "${it.league.id}:${it.id}" }
-                .sortedWith(liveTvSportsEventOrder)
-            val allFailed = results.isNotEmpty() && results.all { it.isFailure }
-            if (!allFailed) LiveTvSportsRemindersRepository.updateFromEvents(events)
-            if (allFailed) {
-                log.e(results.first().exceptionOrNull()) { "All sports feeds failed" }
-            } else {
-                log.i {
-                    "Loaded ${events.size} events (${events.count { it.state == LiveTvSportsState.Live }} live) " +
-                        "from ${leagues.size} leagues, ${results.count { it.isFailure }} failed"
+            results.forEach { (key, result) ->
+                schedules[key] = Loaded(
+                    events = result.getOrNull() ?: schedules[key]?.events.orEmpty(),
+                    fetchedAtMillis = if (result.isSuccess) now else now - SCHEDULE_MAX_AGE_MILLIS + RETRY_MILLIS,
+                )
+            }
+            publish()
+        }
+    }
+
+    /** The teams of a league, for the team picker. */
+    suspend fun teams(league: LiveTvSportsLeague): List<LiveTvSportsTeam> {
+        teamLists[league.id]?.let { return it }
+        val teams = withContext(Dispatchers.Default) { LiveTvSportsFeeds.teams(league) }
+        if (teams.isNotEmpty()) {
+            teamLists[league.id] = teams
+            while (teamLists.size > MAX_KEPT_TEAM_LISTS) teamLists.remove(teamLists.keys.first())
+        }
+        return teams
+    }
+
+    private fun publish(isLast: Boolean = false) {
+        val now = nowMillis()
+        val enabled = enabledLeagues()
+        val loaded = enabled.mapNotNull { feeds[it.id] }
+        val followedKeys = followedTeams.mapTo(mutableSetOf()) { it.key }
+        // The normal refresh comes first: its scores are the freshest ones of a game.
+        val sources = loaded + days.values + schedules.filterKeys { it in followedKeys }.values
+        val freshKeys = loaded.flatMapTo(mutableSetOf()) { feed -> feed.events.map { it.key } }
+        val events = sources.flatMap { it.events }
+            .distinctBy { it.key }
+            .filter { event ->
+                when (event.state) {
+                    // A schedule is only read every few hours: a game it calls live may be over.
+                    LiveTvSportsState.Live -> event.key in freshKeys || now - event.startMillis <= 4 * HOUR_MILLIS
+                    // A start more than a day gone means the feed never marked it finished
+                    // (date-only fixtures), so it's dropped.
+                    LiveTvSportsState.Upcoming -> now - event.startMillis <= DAY_MILLIS &&
+                        event.startMillis - now <= (LIVE_TV_SPORTS_DAYS_AHEAD + 1) * DAY_MILLIS
+                    LiveTvSportsState.Finished -> now - event.startMillis <= (LIVE_TV_SPORTS_DAYS_BACK + 1) * DAY_MILLIS
                 }
             }
-            _uiState.value = LiveTvSportsUiState(
-                isLoading = false,
-                hasLoaded = true,
-                errorMessage = if (allFailed) results.first().exceptionOrNull()?.message ?: "Network error" else null,
-                events = if (allFailed) _uiState.value.events else events,
-                updatedAtMillis = nowMillis,
+        _uiState.update { state ->
+            state.copy(
+                isLoading = state.isLoading && !isLast,
+                hasLoaded = state.hasLoaded || isLast || events.isNotEmpty(),
+                errorMessage = if (isLast && events.isEmpty()) loaded.firstNotNullOfOrNull { it.error } else null,
+                events = events,
             )
         }
-    }
-}
-
-private val liveTvSportsEventOrder = Comparator<LiveTvSportsEvent> { a, b ->
-    val rank = { event: LiveTvSportsEvent ->
-        when (event.state) {
-            LiveTvSportsState.Live -> 0
-            LiveTvSportsState.Upcoming -> 1
-            LiveTvSportsState.Finished -> 2
-        }
-    }
-    val byRank = rank(a).compareTo(rank(b))
-    when {
-        byRank != 0 -> byRank
-        a.state == LiveTvSportsState.Finished -> b.startMillis.compareTo(a.startMillis)
-        else -> a.startMillis.compareTo(b.startMillis)
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
-// Channel matching
-// ---------------------------------------------------------------------------------------------
-
-private val channelNoiseTokens = setOf(
-    "hd", "fhd", "uhd", "sd", "4k", "8k", "hevc", "h265", "h264", "1080p", "720p", "50fps", "60fps",
-    "raw", "vip", "backup", "live", "tv",
-)
-
-internal fun normalizeSportsName(value: String): String =
-    value.lowercase()
-        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
-        .split(' ')
-        .filter { it.isNotBlank() && it !in channelNoiseTokens }
-        .joinToString(" ")
-
-/**
- * Finds playlist channels that probably carry [event]: channels named after both teams (event
- * channels many providers create per match) rank first, then channels whose name matches one of
- * ESPN's broadcaster names as a whole-word sequence.
- */
-internal fun matchSportsChannels(
-    event: LiveTvSportsEvent,
-    channels: List<Pair<LiveTvChannel, String>>,
-    limit: Int = 8,
-): List<LiveTvChannel> {
-    val teamKeys = event.competitors
-        .map { normalizeSportsName(it.shortName).ifBlank { normalizeSportsName(it.name) } }
-        .filter { it.length >= 3 }
-    val broadcastKeys = event.broadcasts.map(::normalizeSportsName).filter { it.length >= 3 }
-    if (teamKeys.size < 2 && broadcastKeys.isEmpty()) return emptyList()
-    return channels.asSequence()
-        .mapNotNull { (channel, normalized) ->
-            val padded = " $normalized "
-            val score = when {
-                teamKeys.size >= 2 && teamKeys.all { padded.contains(" $it ") } -> 3
-                broadcastKeys.any { it == normalized } -> 2
-                broadcastKeys.any { padded.contains(" $it ") } -> 1
-                else -> 0
-            }
-            if (score > 0) channel to score else null
-        }
-        .sortedWith(compareByDescending<Pair<LiveTvChannel, Int>> { it.second }.thenBy { it.first.name.length })
-        .take(limit)
-        .map { it.first }
-        .toList()
-}
-
-// ---------------------------------------------------------------------------------------------
-// UI
-// ---------------------------------------------------------------------------------------------
-
-@Composable
-internal fun LiveTvSportsControls(
-    allLabel: String,
-    liveLabel: String,
-    leagues: List<LiveTvSportsLeague>,
-    hasLive: Boolean,
-    selectedFilter: String,
-    eventCount: Int,
-    onFilterSelected: (String) -> Unit,
-    remindersLabel: String? = null,
-) {
-    val tokens = MaterialTheme.nuvio
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
-        ) {
-            LiveTvPanelFilterChip(
-                label = allLabel,
-                selected = selectedFilter == LIVE_TV_SPORTS_FILTER_ALL,
-                onClick = { onFilterSelected(LIVE_TV_SPORTS_FILTER_ALL) },
-            )
-            if (hasLive) {
-                LiveTvPanelFilterChip(
-                    label = liveLabel,
-                    selected = selectedFilter == LIVE_TV_SPORTS_FILTER_LIVE,
-                    onClick = { onFilterSelected(LIVE_TV_SPORTS_FILTER_LIVE) },
-                )
-            }
-            if (remindersLabel != null) {
-                LiveTvPanelFilterChip(
-                    label = remindersLabel,
-                    selected = selectedFilter == LIVE_TV_SPORTS_FILTER_REMINDERS,
-                    onClick = { onFilterSelected(LIVE_TV_SPORTS_FILTER_REMINDERS) },
-                )
-            }
-            leagues.forEach { league ->
-                LiveTvPanelFilterChip(
-                    label = league.label,
-                    selected = selectedFilter == league.id,
-                    onClick = { onFilterSelected(league.id) },
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = eventCount.toString(),
-            style = MaterialTheme.typography.labelMedium,
-            color = tokens.colors.textMuted,
-        )
-    }
-}
-
-internal const val LIVE_TV_SPORTS_FILTER_ALL = "all"
-internal const val LIVE_TV_SPORTS_FILTER_LIVE = "live"
-internal const val LIVE_TV_SPORTS_FILTER_REMINDERS = "reminders"
-
-internal fun LazyListScope.liveTvSportsList(
-    events: List<LiveTvSportsEvent>,
-    matchedChannels: Map<String, List<LiveTvChannel>>,
-    nowMillis: Long,
-    onChannelClick: (LiveTvChannel) -> Unit,
-    /** Keys of the games with a reminder; null when reminders are off (no bell). */
-    reminderKeys: Set<String>? = null,
-    onReminderToggle: (LiveTvSportsEvent) -> Unit = {},
-    /** Records the game on one of its matching channels; null hides the button. */
-    onRecordGame: ((LiveTvSportsEvent) -> Unit)? = null,
-) {
-    items(events, key = { "sports:${it.league.id}:${it.id}" }) { event ->
-        LiveTvSportsEventCard(
-            event = event,
-            channels = matchedChannels["${event.league.id}:${event.id}"].orEmpty(),
-            nowMillis = nowMillis,
-            onChannelClick = onChannelClick,
-            reminderSet = reminderKeys
-                ?.takeIf { event.state != LiveTvSportsState.Finished }
-                ?.let { liveTvSportsEventKey(event) in it },
-            onReminderToggle = { onReminderToggle(event) },
-            onRecordGame = onRecordGame
-                ?.takeIf { event.state != LiveTvSportsState.Finished && !matchedChannels["${event.league.id}:${event.id}"].isNullOrEmpty() }
-                ?.let { record -> { record(event) } },
-        )
-    }
-}
-
-@Composable
-private fun LiveTvSportsEventCard(
-    event: LiveTvSportsEvent,
-    channels: List<LiveTvChannel>,
-    nowMillis: Long,
-    onChannelClick: (LiveTvChannel) -> Unit,
-    reminderSet: Boolean?,
-    onReminderToggle: () -> Unit,
-    onRecordGame: (() -> Unit)? = null,
-) {
-    val tokens = MaterialTheme.nuvio
-    val isLive = event.state == LiveTvSportsState.Live
-    val cardShape = tokens.shapes.compactCard
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (isLive) {
-                    // Pulsing red outline while the match is on (draw phase only).
-                    Modifier.liveTvGlowBorder(
-                        alpha = rememberLiveTvBlinkAlpha(minAlpha = 0.25f, periodMillis = 1_200),
-                        shape = cardShape,
-                    )
-                } else {
-                    Modifier
-                },
-            ),
-        onClick = { channels.firstOrNull()?.let(onChannelClick) },
-        enabled = channels.isNotEmpty(),
-        color = tokens.colors.surface,
-        shape = cardShape,
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = event.league.icon,
-                    contentDescription = null,
-                    tint = if (isLive) LiveTvLiveRed else tokens.colors.textMuted,
-                    modifier = Modifier
-                        .padding(end = 6.dp)
-                        .size(15.dp),
-                )
-                Text(
-                    text = event.league.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = tokens.colors.textMuted,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                LiveTvSportsStatus(event = event, nowMillis = nowMillis)
-                if (onRecordGame != null) {
-                    Icon(
-                        imageVector = Icons.Rounded.FiberManualRecord,
-                        contentDescription = stringResource(Res.string.live_tv_record_game),
-                        tint = LiveTvLiveRed,
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .clip(RoundedCornerShape(50))
-                            .clickable(onClick = onRecordGame)
-                            .padding(6.dp)
-                            .size(16.dp),
-                    )
-                }
-                if (reminderSet != null) {
-                    Icon(
-                        imageVector = if (reminderSet) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone,
-                        contentDescription = stringResource(
-                            if (reminderSet) Res.string.live_tv_sports_reminder_remove else Res.string.live_tv_sports_reminder_add,
-                        ),
-                        tint = if (reminderSet) tokens.colors.accent else tokens.colors.textMuted,
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .clip(RoundedCornerShape(50))
-                            .clickable(onClick = onReminderToggle)
-                            .padding(4.dp)
-                            .size(20.dp),
-                    )
-                }
-            }
-            if (event.competitors.size >= 2) {
-                event.competitors.forEach { competitor ->
-                    LiveTvSportsCompetitorRow(
-                        competitor = competitor,
-                        showScore = event.state != LiveTvSportsState.Upcoming,
-                        dimmed = event.state == LiveTvSportsState.Finished &&
-                            event.competitors.any { it.isWinner } && !competitor.isWinner,
-                    )
-                }
-            } else {
-                Text(
-                    text = event.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = tokens.colors.textPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            if (event.broadcasts.isNotEmpty()) {
-                Text(
-                    text = stringResource(Res.string.live_tv_sports_broadcast, event.broadcasts.joinToString(", ")),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = tokens.colors.textMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (channels.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
-                ) {
-                    channels.forEach { channel ->
-                        LiveTvSportsChannelChip(channel = channel, onClick = { onChannelClick(channel) })
-                    }
-                }
-            } else if (event.state != LiveTvSportsState.Finished) {
-                Text(
-                    text = stringResource(Res.string.live_tv_sports_no_channels),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = tokens.colors.textMuted.copy(alpha = 0.7f),
-                )
+        if (isLast && events.isEmpty() && LiveTvSportsEspn.isPaused()) {
+            scope.launch {
+                val message = getString(Res.string.live_tv_sports_hub_paused)
+                _uiState.update { if (it.events.isEmpty()) it.copy(errorMessage = message) else it }
             }
         }
     }
+
+    private fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
 }
 
-@Composable
-private fun LiveTvSportsStatus(event: LiveTvSportsEvent, nowMillis: Long) {
-    val tokens = MaterialTheme.nuvio
-    when (event.state) {
-        LiveTvSportsState.Live -> Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (event.statusDetail.isNotBlank()) {
-                Text(
-                    text = event.statusDetail,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = tokens.colors.textSecondary,
-                    maxLines = 1,
-                )
-            }
-            LiveTvLiveBadge()
-        }
+/** Today on the device's calendar, as days from the epoch. */
+internal fun liveTvSportsToday(): Long =
+    Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toEpochDays().toLong()
 
-        LiveTvSportsState.Upcoming -> {
-            val minutesToStart = (event.startMillis - nowMillis) / 60_000L
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Schedule,
-                    contentDescription = null,
-                    tint = tokens.colors.accent,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = if (!event.hasTime) {
-                        // A date only: "Today" or the day, never a made-up time.
-                        formatSportsDay(event.startMillis, nowMillis)
-                            ?: stringResource(Res.string.live_tv_sports_today)
-                    } else if (minutesToStart in 0L until 60L) {
-                        // Countdown in the last hour before the start.
-                        stringResource(Res.string.live_tv_sports_starts_in, "${minutesToStart.coerceAtLeast(1L)} min")
-                    } else {
-                        formatSportsStart(event.startMillis, nowMillis)
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = tokens.colors.accent,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-
-        LiveTvSportsState.Finished -> Text(
-            text = event.statusDetail.ifBlank { stringResource(Res.string.live_tv_sports_finished) },
-            style = MaterialTheme.typography.labelMedium,
-            color = tokens.colors.textMuted,
-        )
-    }
-}
-
-/** "dd/MM" of a date-only event, or null when it's today. */
-private fun formatSportsDay(startMillis: Long, nowMillis: Long): String? {
-    val zone = TimeZone.currentSystemDefault()
-    val start = Instant.fromEpochMilliseconds(startMillis).toLocalDateTime(zone).date
-    val today = Instant.fromEpochMilliseconds(nowMillis).toLocalDateTime(zone).date
-    if (start <= today) return null
-    return "${start.dayOfMonth.toString().padStart(2, '0')}/${start.monthNumber.toString().padStart(2, '0')}"
-}
-
-private fun formatSportsStart(startMillis: Long, nowMillis: Long): String {
-    val zone = TimeZone.currentSystemDefault()
-    val start = Instant.fromEpochMilliseconds(startMillis).toLocalDateTime(zone)
-    val today = Instant.fromEpochMilliseconds(nowMillis).toLocalDateTime(zone).date
-    val time = formatLiveTvEpgTime(startMillis)
-    return if (start.date == today) {
-        time
-    } else {
-        "${start.dayOfMonth.toString().padStart(2, '0')}/${start.monthNumber.toString().padStart(2, '0')} $time"
-    }
-}
-
-@Composable
-private fun LiveTvSportsCompetitorRow(
-    competitor: LiveTvSportsCompetitor,
-    showScore: Boolean,
-    dimmed: Boolean,
-) {
-    val tokens = MaterialTheme.nuvio
-    val textColor = if (dimmed) tokens.colors.textMuted else tokens.colors.textPrimary
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            modifier = Modifier.size(26.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (!competitor.logoUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = competitor.logoUrl,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit,
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Rounded.SportsSoccer,
-                    contentDescription = null,
-                    tint = tokens.colors.textMuted,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-        Text(
-            text = competitor.name,
-            style = MaterialTheme.typography.titleSmall,
-            color = textColor,
-            fontWeight = if (competitor.isWinner) FontWeight.Bold else FontWeight.Medium,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (showScore && !competitor.score.isNullOrBlank()) {
-            // A new goal slides the score up.
-            AnimatedContent(
-                targetState = competitor.score,
-                transitionSpec = {
-                    (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut())
-                },
-                label = "liveTvSportsScore",
-            ) { score ->
-                Text(
-                    text = score,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = textColor,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LiveTvSportsChannelChip(
-    channel: LiveTvChannel,
-    onClick: () -> Unit,
-) {
-    val tokens = MaterialTheme.nuvio
-    Row(
-        modifier = Modifier
-            .clip(tokens.shapes.chip)
-            .background(tokens.colors.overlaySelected)
-            .clickable(onClick = onClick)
-            .padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(24.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(tokens.colors.surfaceCard),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (!channel.logoUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = channel.logoUrl,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(2.dp),
-                    contentScale = ContentScale.Fit,
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = tokens.colors.accent,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-        }
-        Text(
-            text = channel.name,
-            style = MaterialTheme.typography.labelLarge,
-            color = tokens.colors.accent,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-        )
-    }
-}
+internal fun liveTvSportsDayStart(epochDay: Long): Long =
+    LocalDate.fromEpochDays(epochDay).atStartOfDayIn(TimeZone.currentSystemDefault()).toEpochMilliseconds()

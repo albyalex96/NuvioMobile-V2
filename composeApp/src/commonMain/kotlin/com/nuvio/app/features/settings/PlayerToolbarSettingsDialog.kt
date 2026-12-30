@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import nuvio.composeapp.generated.resources.player_match_details
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,7 @@ internal val PlayerToolbarButton.labelRes: StringResource
         PlayerToolbarButton.CHAPTERS -> Res.string.player_chapters
         PlayerToolbarButton.LIVE_CHANNELS -> Res.string.compose_player_channels
         PlayerToolbarButton.LIVE_GUIDE -> Res.string.live_tv_player_guide
+        PlayerToolbarButton.MATCH_DETAILS -> Res.string.player_match_details
         PlayerToolbarButton.SWITCH_ENGINE -> Res.string.cd_switch_player_engine
         PlayerToolbarButton.SPEED -> Res.string.compose_player_speed
         PlayerToolbarButton.RESIZE -> Res.string.player_toolbar_button_resize

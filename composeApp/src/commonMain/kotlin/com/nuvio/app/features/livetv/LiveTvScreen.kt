@@ -1,5 +1,10 @@
 package com.nuvio.app.features.livetv
 
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Visibility
+import nuvio.composeapp.generated.resources.live_tv_sports_hub_pick_teams
+import nuvio.composeapp.generated.resources.live_tv_sports_hub_hide_scores
+import nuvio.composeapp.generated.resources.live_tv_sports_hub_show_scores
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -130,12 +135,6 @@ import nuvio.composeapp.generated.resources.live_tv_on_demand_search_placeholder
 import nuvio.composeapp.generated.resources.live_tv_on_demand_series
 import nuvio.composeapp.generated.resources.live_tv_on_demand_unavailable_message
 import nuvio.composeapp.generated.resources.live_tv_on_demand_unavailable_title
-import nuvio.composeapp.generated.resources.live_tv_sports_empty_message
-import nuvio.composeapp.generated.resources.live_tv_sports_empty_title
-import nuvio.composeapp.generated.resources.live_tv_sports_filter_live
-import nuvio.composeapp.generated.resources.live_tv_sports_filter_reminders
-import nuvio.composeapp.generated.resources.live_tv_sports_load_failed
-import nuvio.composeapp.generated.resources.live_tv_sports_no_leagues
 import com.nuvio.app.core.ui.NuvioToastController
 import org.jetbrains.compose.resources.getString
 import nuvio.composeapp.generated.resources.live_tv_record_scheduled_toast
@@ -152,6 +151,12 @@ fun LiveTvScreen(
     onChannelExternalClick: (LiveTvChannel) -> Unit = {},
     /** Channel menu: plays the channel privately (not saved as last watched, hidden from Discord). */
     onChannelPrivateClick: (LiveTvChannel) -> Unit = {},
+    /** Sports: opens the details page an addon has for a game. */
+    onSportsEventClick: (LiveTvSportsAddonEvent) -> Unit = {},
+    /** Sports: opens the stream list of a game from an addon. */
+    onSportsStreamsClick: (LiveTvSportsAddonEvent) -> Unit = {},
+    /** Sports: plays one of the streams an addon has for a game. */
+    onSportsStreamPlay: (LiveTvSportsStreamPlayback) -> Unit = {},
 ) {
     val uiState by remember {
         LiveTvRepository.ensureChannelsLoaded()
@@ -190,16 +195,11 @@ fun LiveTvScreen(
     val guidePulse = rememberLiveTvGuidePulse()
     val guideTextMeasurer = rememberLiveTvGuideTextMeasurer()
     val guideWindowStart = remember(epgNowMillis / LIVE_TV_GUIDE_SLOT_MILLIS) { liveTvGuideWindowStart(epgNowMillis) }
-    var sportsFilter by rememberSaveable { mutableStateOf(LIVE_TV_SPORTS_FILTER_ALL) }
     var vodKind by rememberSaveable { mutableStateOf(LiveTvVodKind.Movies) }
     var vodCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var vodSearchQuery by rememberSaveable { mutableStateOf("") }
     var seriesSheetItemId by rememberSaveable { mutableStateOf<String?>(null) }
     val sportsState by LiveTvSportsRepository.uiState.collectAsStateWithLifecycle()
-    val sportsLeaguesSettings by remember {
-        LiveTvSportsSettingsRepository.ensureLoaded()
-        LiveTvSportsSettingsRepository.settings
-    }.collectAsStateWithLifecycle()
     val onDemandState by LiveTvOnDemandRepository.uiState.collectAsStateWithLifecycle()
 
     val allChannelsLabel = stringResource(Res.string.live_tv_group_all_channels)
@@ -245,9 +245,14 @@ fun LiveTvScreen(
         }
     }
 
-    val playChannel: (LiveTvChannel) -> Unit = { channel ->
+    val playSportsChannel: (LiveTvChannel) -> Unit = { channel ->
         LiveTvRepository.markChannelWatched(channel)
         onChannelClick(channel)
+    }
+    val playChannel: (LiveTvChannel) -> Unit = { channel ->
+        // Opened as a channel, not as the game it was last played for.
+        LiveTvSportsSessions.forget(channel.id)
+        playSportsChannel(channel)
     }
 
     // Guide: channels with programmes in the window, favourites first. Opens scrolled to "now".
@@ -288,26 +293,9 @@ fun LiveTvScreen(
         if (section != LiveTvSection.Sports) return@LaunchedEffect
         while (true) {
             LiveTvSportsRepository.refreshIfStale()
+            LiveTvSportsAddonRepository.refreshIfStale()
             delay(30_000L)
         }
-    }
-    val sportsMatches by produceState(
-        initialValue = emptyMap<String, List<LiveTvChannel>>(),
-        sportsState.events,
-        uiState.displayedChannels,
-        section == LiveTvSection.Sports,
-    ) {
-        if (section != LiveTvSection.Sports) return@produceState
-        value = withContext(Dispatchers.Default) {
-            val normalized = uiState.displayedChannels.map { it to normalizeSportsName(it.name) }
-            sportsState.events.associate { event ->
-                "${event.league.id}:${event.id}" to matchSportsChannels(event, normalized)
-            }
-        }
-    }
-    val sportsLeagues = remember(sportsState.events) {
-        val present = sportsState.events.map { it.league.id }.toSet()
-        liveTvSportsLeagues.filter { it.id in present }
     }
     val hasLiveSports = sportsState.events.any { it.state == LiveTvSportsState.Live }
     val reminderOptions by remember {
@@ -318,25 +306,35 @@ fun LiveTvScreen(
     // Bells and the Reminders filter only with reminders turned on (Settings → Sports).
     val remindersActive = reminderOptions.enabled && LiveTvSportsRemindersRepository.isSupported
     val reminderKeys = if (remindersActive) sportsReminders.keys else null
-    val hasSportsReminders = remindersActive &&
-        sportsState.events.any { liveTvSportsEventKey(it) in sportsReminders }
-    val visibleSports = remember(sportsState.events, sportsFilter, sportsReminders) {
-        sportsState.events.filter { event ->
-            when (sportsFilter) {
-                LIVE_TV_SPORTS_FILTER_ALL -> true
-                LIVE_TV_SPORTS_FILTER_LIVE -> event.state == LiveTvSportsState.Live
-                LIVE_TV_SPORTS_FILTER_REMINDERS -> liveTvSportsEventKey(event) in sportsReminders
-                else -> event.league.id == sportsFilter
+    val sportsHub = rememberLiveTvSportsHub(
+        active = section == LiveTvSection.Sports,
+        state = sportsState,
+        channels = uiState.displayedChannels,
+        epgPrograms = uiState.epgPrograms,
+        reminderKeys = reminderKeys,
+        nowMillis = epgNowMillis,
+    )
+    val sportsGameActions = LiveTvSportsGameActions(
+        reminderKeys = reminderKeys,
+        onReminderToggle = LiveTvSportsRemindersRepository::toggle,
+        onRecord = if (LiveTvRecordingsRepository.isSupported) {
+            { event ->
+                val channels = sportsHub.channelMatches[event.key].orEmpty().map { it.channel }
+                if (channels.size == 1) {
+                    coroutineScope.launch {
+                        LiveTvRecordingsRepository.scheduleGame(channels.first(), event)?.let {
+                            NuvioToastController.show(getString(Res.string.live_tv_record_scheduled_toast, it.title))
+                        }
+                    }
+                } else {
+                    gameRecordingKey = event.key
+                }
             }
-        }
-    }
-    LaunchedEffect(sportsLeagues, hasLiveSports, hasSportsReminders, sportsFilter) {
-        val valid = sportsFilter == LIVE_TV_SPORTS_FILTER_ALL ||
-            (sportsFilter == LIVE_TV_SPORTS_FILTER_LIVE && hasLiveSports) ||
-            (sportsFilter == LIVE_TV_SPORTS_FILTER_REMINDERS && hasSportsReminders) ||
-            sportsLeagues.any { it.id == sportsFilter }
-        if (!valid && sportsState.hasLoaded) sportsFilter = LIVE_TV_SPORTS_FILTER_ALL
-    }
+        } else {
+            null
+        },
+        recordableKeys = remember(sportsHub.channelMatches) { sportsHub.channelMatches.filterValues { it.isNotEmpty() }.keys },
+    )
 
     // On Demand: Xtream VOD catalog, loaded the first time the section opens.
     val hasVodProvider = uiState.xtreamSettings.isEnabled && uiState.xtreamSettings.isConfigured
@@ -358,7 +356,7 @@ fun LiveTvScreen(
         }
     }
 
-    LaunchedEffect(searchQuery, filterMode, selectedCategoryName, section, vodKind, vodCategoryId, vodSearchQuery, sportsFilter) {
+    LaunchedEffect(searchQuery, filterMode, selectedCategoryName, section, vodKind, vodCategoryId, vodSearchQuery, sportsHub.filter, sportsHub.day) {
         listState.scrollToItem(0)
     }
 
@@ -412,6 +410,24 @@ fun LiveTvScreen(
                         title = stringResource(Res.string.live_tv_title),
                         includeStatusBarPadding = false,
                         actions = {
+                            if (uiState.hasPlaylist && section == LiveTvSection.Sports) {
+                                NuvioIconActionButton(
+                                    icon = if (sportsHub.follows.hideScores) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = stringResource(
+                                        if (sportsHub.follows.hideScores) {
+                                            Res.string.live_tv_sports_hub_show_scores
+                                        } else {
+                                            Res.string.live_tv_sports_hub_hide_scores
+                                        },
+                                    ),
+                                    onClick = LiveTvSportsFollows::toggleHideScores,
+                                )
+                                NuvioIconActionButton(
+                                    icon = Icons.Rounded.StarBorder,
+                                    contentDescription = stringResource(Res.string.live_tv_sports_hub_pick_teams),
+                                    onClick = { sportsHub.isPickingTeams = true },
+                                )
+                            }
                             if (uiState.hasPlaylist) {
                                 NuvioIconActionButton(
                                     icon = Icons.Rounded.Refresh,
@@ -420,7 +436,10 @@ fun LiveTvScreen(
                                         when (section) {
                                             LiveTvSection.Channels -> LiveTvRepository.refresh()
                                             LiveTvSection.Guide -> LiveTvRepository.refreshEpg()
-                                            LiveTvSection.Sports -> LiveTvSportsRepository.refresh()
+                                            LiveTvSection.Sports -> {
+                                                LiveTvSportsRepository.refresh()
+                                                LiveTvSportsAddonRepository.refresh()
+                                            }
                                             LiveTvSection.OnDemand -> LiveTvOnDemandRepository.refresh(vodKind)
                                             LiveTvSection.Recordings -> Unit
                                         }
@@ -487,21 +506,8 @@ fun LiveTvScreen(
                                     }
                                 }
 
-                                LiveTvSection.Sports -> if (sportsState.events.isNotEmpty()) {
-                                    LiveTvSportsControls(
-                                        allLabel = stringResource(Res.string.live_tv_filter_all),
-                                        liveLabel = stringResource(Res.string.live_tv_sports_filter_live),
-                                        leagues = sportsLeagues,
-                                        hasLive = hasLiveSports,
-                                        selectedFilter = sportsFilter,
-                                        eventCount = visibleSports.size,
-                                        onFilterSelected = { sportsFilter = it },
-                                        remindersLabel = if (hasSportsReminders) {
-                                            stringResource(Res.string.live_tv_sports_filter_reminders)
-                                        } else {
-                                            null
-                                        },
-                                    )
+                                LiveTvSection.Sports -> if (sportsState.hasLoaded) {
+                                    LiveTvSportsControls(hub = sportsHub, allLabel = stringResource(Res.string.live_tv_filter_all))
                                 }
 
                                 LiveTvSection.OnDemand -> if (hasVodProvider) {
@@ -570,56 +576,12 @@ fun LiveTvScreen(
                         }
                     }
                 } else if (uiState.hasPlaylist && section == LiveTvSection.Sports) {
-                    when {
-                        sportsState.events.isEmpty() && (sportsState.isLoading || !sportsState.hasLoaded) -> liveTvLoadingItem()
-
-                        sportsState.events.isEmpty() && sportsState.errorMessage != null -> item(key = "sports-error") {
-                            HomeEmptyStateCard(
-                                title = stringResource(Res.string.live_tv_sports_load_failed),
-                                message = sportsState.errorMessage.orEmpty(),
-                                actionLabel = stringResource(Res.string.action_retry),
-                                onActionClick = LiveTvSportsRepository::refresh,
-                            )
-                        }
-
-                        visibleSports.isEmpty() -> item(key = "sports-empty") {
-                            HomeEmptyStateCard(
-                                title = stringResource(Res.string.live_tv_sports_empty_title),
-                                message = stringResource(
-                                    if (sportsLeaguesSettings.enabledLeagues().isEmpty()) {
-                                        Res.string.live_tv_sports_no_leagues
-                                    } else {
-                                        Res.string.live_tv_sports_empty_message
-                                    },
-                                ),
-                            )
-                        }
-
-                        else -> liveTvSportsList(
-                            events = visibleSports,
-                            matchedChannels = sportsMatches,
-                            nowMillis = epgNowMillis,
-                            onChannelClick = playChannel,
-                            reminderKeys = reminderKeys,
-                            onReminderToggle = LiveTvSportsRemindersRepository::toggle,
-                            onRecordGame = if (LiveTvRecordingsRepository.isSupported) {
-                                { event ->
-                                    val channels = sportsMatches[liveTvSportsEventKey(event)].orEmpty()
-                                    if (channels.size == 1) {
-                                        coroutineScope.launch {
-                                            LiveTvRecordingsRepository.scheduleGame(channels.first(), event)?.let {
-                                                NuvioToastController.show(getString(Res.string.live_tv_record_scheduled_toast, it.title))
-                                            }
-                                        }
-                                    } else {
-                                        gameRecordingKey = liveTvSportsEventKey(event)
-                                    }
-                                }
-                            } else {
-                                null
-                            },
-                        )
-                    }
+                    liveTvSportsHubContent(
+                        hub = sportsHub,
+                        state = sportsState,
+                        nowMillis = epgNowMillis,
+                        actions = sportsGameActions,
+                    )
                 } else if (uiState.hasPlaylist && section == LiveTvSection.Recordings) {
                     liveTvRecordingsList(
                         recordings = recordings,
@@ -897,11 +859,23 @@ fun LiveTvScreen(
                 )
             }
 
-            val gameRecording = gameRecordingKey?.let { key -> sportsState.events.firstOrNull { liveTvSportsEventKey(it) == key } }
+            LiveTvSportsSheets(
+                hub = sportsHub,
+                events = sportsState.events,
+                nowMillis = epgNowMillis,
+                gameActions = sportsGameActions,
+                onChannelClick = playSportsChannel,
+                onAddonEventClick = onSportsEventClick,
+                onStreamsClick = onSportsStreamsClick,
+                onStreamPlay = onSportsStreamPlay,
+                onVodClick = onVodClick,
+            )
+
+            val gameRecording = gameRecordingKey?.let { key -> sportsState.events.firstOrNull { it.key == key } }
             if (gameRecording != null) {
                 LiveTvGameRecordingDialog(
                     event = gameRecording,
-                    channels = sportsMatches[liveTvSportsEventKey(gameRecording)].orEmpty(),
+                    channels = sportsHub.channelMatches[gameRecording.key].orEmpty().map { it.channel },
                     onDismiss = { gameRecordingKey = null },
                 )
             }

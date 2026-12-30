@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv
 
+import kotlinx.coroutines.CancellationException
 import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import io.ktor.http.encodeURLParameter
 import kotlinx.serialization.json.Json
@@ -41,8 +42,33 @@ internal suspend fun fetchXtreamChannels(settings: LiveTvXtreamSettings): List<L
             headers = streamRequestHeaders,
             streamType = extension,
             epgId = item.string("epg_channel_id"),
+            catchup = if (item.string("tv_archive") == "1") {
+                LiveTvCatchup(
+                    type = "xtream",
+                    days = item.string("tv_archive_duration")?.toIntOrNull()?.takeIf { it > 0 } ?: 1,
+                )
+            } else {
+                null
+            },
         )
     }.distinctBy { it.streamUrl }
+}
+
+private val xtreamTimeZones = mutableMapOf<String, String>()
+
+/** The time zone the panel writes its catch-up links in, asked once per panel. */
+internal suspend fun xtreamTimeZone(streamUrl: String): String? {
+    val login = xtreamLoginOf(streamUrl) ?: return null
+    xtreamTimeZones[login.serverUrl]?.let { return it }
+    val url = "${login.serverUrl}/player_api.php?username=${login.username.encodeURLParameter()}&password=${login.password.encodeURLParameter()}"
+    val root = try {
+        portalJson.parseToJsonElement(httpGetTextWithHeaders(url, playlistRequestHeaders)) as? JsonObject
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
+    }
+    return (root?.get("server_info") as? JsonObject)?.string("timezone")?.also { xtreamTimeZones[login.serverUrl] = it }
 }
 
 internal fun xtreamEpgUrl(settings: LiveTvXtreamSettings): String {

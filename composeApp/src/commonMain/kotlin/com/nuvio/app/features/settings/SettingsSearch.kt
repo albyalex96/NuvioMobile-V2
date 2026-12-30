@@ -1,5 +1,7 @@
 package com.nuvio.app.features.settings
 
+import nuvio.composeapp.generated.resources.settings_sports_sources_description
+import nuvio.composeapp.generated.resources.settings_sports_section_sources
 import nuvio.composeapp.generated.resources.settings_playback_post_play_movie_threshold_description
 import nuvio.composeapp.generated.resources.settings_playback_post_play_movie_threshold
 import nuvio.composeapp.generated.resources.settings_playback_post_play_recommendations_description
@@ -2190,6 +2192,15 @@ private fun addAdditionalSearchEntries(
         stringResource(Res.string.settings_sports_reset_description),
         sportsPage,
         stringResource(Res.string.settings_sports_section_general),
+        icon = Icons.Rounded.EmojiEvents,
+    )
+    row(
+        SettingsPage.Sports,
+        "sports-sources",
+        stringResource(Res.string.settings_sports_section_sources),
+        stringResource(Res.string.settings_sports_sources_description),
+        sportsPage,
+        stringResource(Res.string.settings_sports_section_sources),
         icon = Icons.Rounded.EmojiEvents,
     )
     row(

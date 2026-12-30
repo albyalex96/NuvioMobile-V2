@@ -52,6 +52,9 @@ sealed interface LiveTvSportsFeed {
     /** Minor League Baseball from MLB's own stats service ([sportId] is the level). */
     data class Milb(val sportId: Int) : LiveTvSportsFeed
 
+    /** Every MotoGP session with its time, from the championship's own results service. */
+    data object MotoGp : LiveTvSportsFeed
+
     /** Event dates from sporting-events.org, for sports ESPN doesn't cover. */
     data class Fixtures(val slug: String) : LiveTvSportsFeed
 }
@@ -120,11 +123,40 @@ internal val liveTvSportsLeagues: List<LiveTvSportsLeague> = listOf(
     espn("soccer/conmebol.america", "Copa América", LiveTvSport.Soccer),
     espn("soccer/usa.ncaa.m.1", "Men's College Soccer", LiveTvSport.Soccer),
     espn("soccer/usa.ncaa.w.1", "Women's College Soccer", LiveTvSport.Soccer),
+    espn("soccer/esp.2", "LaLiga 2", LiveTvSport.Soccer),
+    espn("soccer/esp.copa_del_rey", "Copa del Rey", LiveTvSport.Soccer),
+    espn("soccer/esp.super_cup", "Supercopa de España", LiveTvSport.Soccer),
+    espn("soccer/ger.2", "2. Bundesliga", LiveTvSport.Soccer),
+    espn("soccer/ger.dfb_pokal", "DFB-Pokal", LiveTvSport.Soccer),
+    espn("soccer/fra.coupe_de_france", "Coupe de France", LiveTvSport.Soccer),
+    espn("soccer/ned.1", "Eredivisie", LiveTvSport.Soccer),
+    espn("soccer/por.1", "Primeira Liga", LiveTvSport.Soccer),
+    espn("soccer/bel.1", "Belgian Pro League", LiveTvSport.Soccer),
+    espn("soccer/tur.1", "Süper Lig", LiveTvSport.Soccer),
+    espn("soccer/ksa.1", "Saudi Pro League", LiveTvSport.Soccer),
+    espn("soccer/bra.1", "Brasileirão", LiveTvSport.Soccer),
+    espn("soccer/arg.1", "Liga Profesional Argentina", LiveTvSport.Soccer),
+    espn("soccer/jpn.1", "J1 League", LiveTvSport.Soccer),
+    espn("soccer/aus.1", "A-League", LiveTvSport.Soccer),
+    espn("soccer/ind.1", "Indian Super League", LiveTvSport.Soccer),
+    espn("soccer/uefa.super_cup", "UEFA Super Cup", LiveTvSport.Soccer),
+    espn("soccer/uefa.wchampions", "Women's Champions League", LiveTvSport.Soccer),
+    espn("soccer/fifa.cwc", "Club World Cup", LiveTvSport.Soccer),
+    espn("soccer/fifa.wwc", "Women's World Cup", LiveTvSport.Soccer),
+    espn("soccer/fifa.worldq.afc", "World Cup Qualifying (Asia)", LiveTvSport.Soccer),
+    espn("soccer/fifa.worldq.conmebol", "World Cup Qualifying (South America)", LiveTvSport.Soccer),
+    espn("soccer/conmebol.libertadores", "Copa Libertadores", LiveTvSport.Soccer),
+    espn("soccer/conmebol.sudamericana", "Copa Sudamericana", LiveTvSport.Soccer),
+    espn("soccer/concacaf.champions", "CONCACAF Champions Cup", LiveTvSport.Soccer),
+    espn("soccer/afc.champions", "AFC Champions League", LiveTvSport.Soccer),
+    espn("soccer/afc.asian.cup", "AFC Asian Cup", LiveTvSport.Soccer),
+    espn("soccer/caf.nations", "Africa Cup of Nations", LiveTvSport.Soccer),
     // ---- Basketball
     espn("basketball/nba", "NBA", LiveTvSport.Basketball, on = true),
     espn("basketball/wnba", "WNBA", LiveTvSport.Basketball),
     espn("basketball/nba-development", "NBA G League", LiveTvSport.Basketball),
     espn("basketball/nbl", "NBL (Australia)", LiveTvSport.Basketball),
+    espn("basketball/fiba", "FIBA World Cup", LiveTvSport.Basketball),
     espn("basketball/mens-college-basketball", "Men's College Basketball", LiveTvSport.Basketball, query = "&groups=50"),
     espn("basketball/womens-college-basketball", "Women's College Basketball", LiveTvSport.Basketball, query = "&groups=50"),
     // ---- American football
@@ -166,6 +198,12 @@ internal val liveTvSportsLeagues: List<LiveTvSportsLeague> = listOf(
     espn("rugby/244293", "The Rugby Championship", LiveTvSport.Rugby),
     espn("rugby/164205", "Rugby World Cup", LiveTvSport.Rugby),
     espn("rugby/17567", "Nations Championship", LiveTvSport.Rugby),
+    espn("rugby/271937", "Rugby Champions Cup", LiveTvSport.Rugby),
+    espn("rugby/267979", "Premiership Rugby", LiveTvSport.Rugby),
+    espn("rugby/270557", "United Rugby Championship", LiveTvSport.Rugby),
+    espn("rugby/270559", "Top 14", LiveTvSport.Rugby),
+    espn("rugby/242041", "Super Rugby Pacific", LiveTvSport.Rugby),
+    espn("rugby/289262", "Major League Rugby", LiveTvSport.Rugby),
     espn("rugby-league/3", "NRL", LiveTvSport.Rugby),
     fixtures("rugby-union", "Rugby Union", LiveTvSport.Rugby),
     fixtures("rugby-league", "Rugby League", LiveTvSport.Rugby),
@@ -184,7 +222,8 @@ internal val liveTvSportsLeagues: List<LiveTvSportsLeague> = listOf(
     fixtures("boxing", "Boxing", LiveTvSport.Fighting),
     // ---- Racing
     espn("racing/f1", "Formula 1", LiveTvSport.Racing, isEvent = true, on = true),
-    fixtures("motogp", "MotoGP", LiveTvSport.Racing, on = true),
+    // The id is the one of the date-only calendar it used to have, so a saved choice still holds.
+    LiveTvSportsLeague("fixtures/motogp", "MotoGP", LiveTvSport.Racing, LiveTvSportsFeed.MotoGp, isEvent = true, defaultEnabled = true),
     espn("racing/irl", "IndyCar", LiveTvSport.Racing, isEvent = true),
     espn("racing/nascar-premier", "NASCAR Cup", LiveTvSport.Racing, isEvent = true),
     espn("racing/nascar-secondary", "NASCAR O'Reilly Series", LiveTvSport.Racing, isEvent = true),
@@ -214,3 +253,30 @@ internal val liveTvSportsLeagues: List<LiveTvSportsLeague> = listOf(
 )
 
 internal val liveTvSportsLeaguesById: Map<String, LiveTvSportsLeague> = liveTvSportsLeagues.associateBy { it.id }
+
+/** A catalogue league, or one a team also plays in (their ids are ESPN's paths). */
+internal fun liveTvSportsLeague(id: String): LiveTvSportsLeague? = liveTvSportsLeaguesById[id]
+
+/** ESPN's path of the league ("soccer/ita.1"), blank for the other sources. */
+internal val LiveTvSportsLeague.path: String
+    get() = (feed as? LiveTvSportsFeed.Espn)?.path.orEmpty()
+
+/** Whether ESPN knows its teams: those leagues have standings, game details and teams to follow. */
+internal val LiveTvSportsLeague.hasTeams: Boolean
+    get() = path.isNotEmpty() && !isEvent && sport != LiveTvSport.Fighting && sport != LiveTvSport.Golf
+
+private val leagueChannelKeywords = mapOf(
+    "mma/ufc" to listOf("ufc"),
+    "mma/pfl" to listOf("pfl"),
+    "fixtures/boxing" to listOf("boxing", "boxe"),
+    "racing/f1" to listOf("f1", "formula 1", "formula uno"),
+    "fixtures/motogp" to listOf("motogp", "moto gp"),
+    "racing/irl" to listOf("indycar"),
+    "racing/nascar-premier" to listOf("nascar"),
+    "racing/nascar-secondary" to listOf("nascar"),
+    "racing/nascar-truck" to listOf("nascar"),
+)
+
+/** Words that name the league in a channel's name or in the guide, for events without two teams. */
+internal val LiveTvSportsLeague.channelKeywords: List<String>
+    get() = leagueChannelKeywords[id].orEmpty()

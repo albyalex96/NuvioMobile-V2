@@ -1,5 +1,12 @@
 package com.nuvio.app.features.settings
 
+import nuvio.composeapp.generated.resources.settings_sports_sources_description
+import nuvio.composeapp.generated.resources.settings_sports_sources_empty
+import nuvio.composeapp.generated.resources.settings_sports_section_sources
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import com.nuvio.app.features.livetv.LiveTvSportsAddonRepository
+import com.nuvio.app.features.addons.AddonRepository
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
@@ -64,6 +71,7 @@ internal fun LazyListScope.sportsSettingsContent(isTablet: Boolean) {
     if (LiveTvSportsRemindersRepository.isSupported) {
         item(key = "sports_reminders") { SportsRemindersSection(isTablet = isTablet) }
     }
+    item(key = "sports_sources") { SportsSourcesSection(isTablet = isTablet) }
     item(key = "sports_leagues_header") {
         SettingsSection(title = stringResource(Res.string.settings_sports_section_leagues), isTablet = isTablet) {}
     }
@@ -163,6 +171,42 @@ private fun SportLeaguesGroup(sport: LiveTvSport, isTablet: Boolean) {
                         isTablet = isTablet,
                         horizontalPadding = nestedPadding,
                         onCheckedChange = { LiveTvSportsSettingsRepository.setLeagueEnabled(league, it) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The addons whose games show up next to the channels. */
+@Composable
+private fun SportsSourcesSection(isTablet: Boolean) {
+    val addonsState by AddonRepository.uiState.collectAsStateWithLifecycle()
+    val state by LiveTvSportsAddonRepository.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(addonsState.addons) { LiveTvSportsAddonRepository.syncSources() }
+    val repeatedNames = state.sources.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys
+    SettingsSection(
+        title = stringResource(Res.string.settings_sports_section_sources),
+        isTablet = isTablet,
+    ) {
+        Text(
+            text = stringResource(
+                if (state.sources.isEmpty()) Res.string.settings_sports_sources_empty else Res.string.settings_sports_sources_description,
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.nuvio.colors.textMuted,
+        )
+        if (state.sources.isNotEmpty()) {
+            SettingsGroup(isTablet = isTablet) {
+                state.sources.forEachIndexed { index, source ->
+                    if (index > 0) SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = source.name,
+                        description = source.manifestUrl.substringAfter("://").substringBefore('/')
+                            .takeIf { source.name in repeatedNames }.orEmpty(),
+                        checked = source.enabled,
+                        isTablet = isTablet,
+                        onCheckedChange = { enabled -> LiveTvSportsAddonRepository.setEnabled(source, enabled) },
                     )
                 }
             }
