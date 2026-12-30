@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.tv.TvAppRuntime
+
 /**
  * Player buttons; the order here is the default order. [topBar] buttons sit in the top-right group
  * (next to lock and close) and can only be shown or hidden there; the others are the bottom bar.
@@ -26,6 +28,13 @@ enum class PlayerToolbarButton(val storageId: String, val topBar: Boolean = fals
     WATCH_PARTY("watch_party", topBar = true),
     ;
 
+    /**
+     * Whether the button is of any use on this device. A TV has no touches to lock out, no small
+     * window to shrink into, and is itself what the phone casts to.
+     */
+    val isSupported: Boolean
+        get() = !TvAppRuntime.isTvApp || (this != PICTURE_IN_PICTURE && this != CAST)
+
     companion object {
         fun fromStorageId(value: String): PlayerToolbarButton? =
             entries.firstOrNull { it.storageId == value }
@@ -48,7 +57,7 @@ data class PlayerToolbarLayout(val entries: List<PlayerToolbarEntry>) {
 
     /** Top bar buttons that are shown, in order. */
     val topBarButtons: List<PlayerToolbarButton>
-        get() = entries.filter { it.visible && it.button.topBar }.map { it.button }
+        get() = entries.filter { it.visible && it.button.topBar && it.button.isSupported }.map { it.button }
 
     fun withVisibility(button: PlayerToolbarButton, visible: Boolean): PlayerToolbarLayout =
         PlayerToolbarLayout(entries.map { if (it.button == button) it.copy(visible = visible) else it })

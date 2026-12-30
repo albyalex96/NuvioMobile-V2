@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.tv.TvAppRuntime
 import androidx.compose.material.icons.rounded.EmojiEvents
 import nuvio.composeapp.generated.resources.player_match_details
 import androidx.compose.material.icons.rounded.Schedule
@@ -90,13 +91,24 @@ internal fun PlayerToolbar(
         Spacer(Modifier.weight(1f))
         leadingContent?.invoke()
         val enterPictureInPicture = rememberEnterPictureInPicture()
-        Row(
+        // Order and visibility come from the "Player buttons" setting; unavailable ones are skipped.
+        val toolbarLayout = PlayerSettingsRepository.uiState.collectAsStateWithLifecycle().value.toolbarLayout
+        val buttons = toolbarLayout.topBarButtons.filter { button ->
+            when (button) {
+                PlayerToolbarButton.PICTURE_IN_PICTURE -> enterPictureInPicture != null
+                PlayerToolbarButton.CAST -> onCastClick != null
+                PlayerToolbarButton.WATCH_PARTY -> onPartyClick != null
+                else -> false
+            }
+        }
+        // TV: the remote has its own Back key and there is no touch screen to lock, so the lock
+        // and the close button are left out.
+        val isTv = TvAppRuntime.isTvApp
+        if (!isTv || buttons.isNotEmpty()) Row(
             modifier = if (capsule) Modifier.playerToolbarGlass(PlayerGlassCapsule).padding(horizontal = 4.dp) else Modifier,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-        // Order and visibility come from the "Player buttons" setting; unavailable ones are skipped.
-        val toolbarLayout = PlayerSettingsRepository.uiState.collectAsStateWithLifecycle().value.toolbarLayout
-        toolbarLayout.topBarButtons.forEach { button ->
+        buttons.forEach { button ->
             when (button) {
                 PlayerToolbarButton.PICTURE_IN_PICTURE -> if (enterPictureInPicture != null) {
                     PlayerAction(
@@ -124,7 +136,7 @@ internal fun PlayerToolbar(
                 else -> Unit
             }
         }
-        PlayerAction(
+        if (!isTv) PlayerAction(
             description = stringResource(
                 if (isLocked) Res.string.compose_player_unlock_controls else Res.string.compose_player_lock_controls,
             ),
@@ -132,9 +144,8 @@ internal fun PlayerToolbar(
             onClick = onLockToggle,
         )
         }
-        if (capsule) Spacer(Modifier.width(8.dp))
-        NuvioBackButton(
-            tvFocusable = true,
+        if (capsule && !isTv) Spacer(Modifier.width(8.dp))
+        if (!isTv) NuvioBackButton(
             onClick = onBack,
             modifier = if (capsule) Modifier.playerToolbarGlass(CircleShape) else Modifier,
             containerColor = Color.Transparent,

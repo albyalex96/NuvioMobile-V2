@@ -133,7 +133,7 @@ private fun ToolbarGroup(
     )
     val groupIndices = layout.entries.indices.filter { index ->
         val entry = layout.entries[index]
-        entry.button.topBar == topBar && (visible == null || entry.visible == visible)
+        entry.button.isSupported && entry.button.topBar == topBar && (visible == null || entry.visible == visible)
     }
     if (groupIndices.isEmpty()) {
         Text(

@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.tv.TvAppRuntime
 import androidx.compose.material.icons.rounded.EmojiEvents
 import nuvio.composeapp.generated.resources.player_match_details
 import androidx.compose.material.icons.rounded.Schedule
@@ -650,7 +651,9 @@ private fun PlayerHeader(
                             tint = if (partyActive) MaterialTheme.colorScheme.primary else Color.White,
                         )
                     }
-                    PlayerHeaderIconButton(
+                    // TV: no touch screen to lock, and the remote has its own Back key.
+                    val isTv = TvAppRuntime.isTvApp
+                    if (!isTv) PlayerHeaderIconButton(
                         icon = if (isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
                         contentDescription = if (isLocked) {
                             stringResource(Res.string.compose_player_unlock_controls)
@@ -683,8 +686,7 @@ private fun PlayerHeader(
                             onClick = { PlayerWindowFullscreen.toggle() },
                         )
                     }
-                    NuvioBackButton(
-                        tvFocusable = true,
+                    if (!isTv) NuvioBackButton(
                         onClick = onBack,
                         containerColor = Color.Black.copy(alpha = 0.35f),
                         contentColor = Color.White,

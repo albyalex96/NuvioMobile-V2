@@ -1,5 +1,6 @@
 package com.nuvio.app.tv
 
+import com.nuvio.app.features.player.seekPlayerTo
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
@@ -453,7 +454,7 @@ internal fun PlayerScreenRuntime.BindTvPlayerRemote() {
                         // Same watch party rules as the on-screen skip button.
                         val seekMs = if (runtime.isPartyControlLocked) runtime.ownSeekTarget(requestedMs) else requestedMs
                         if (seekMs != null) {
-                            runtime.playerController?.seekTo(seekMs)
+                            runtime.seekPlayerTo(seekMs)
                             runtime.scheduleProgressSyncAfterSeek()
                             runtime.publishPartyPlayback(positionMs = seekMs)
                             runtime.skipIntervalDismissed = true
