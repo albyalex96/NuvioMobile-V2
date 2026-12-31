@@ -1,5 +1,9 @@
 package com.nuvio.app.features.livetv
 
+import com.nuvio.app.tv.tvFocusGroupOnAppear
+import com.nuvio.app.tv.tvRowWithActions
+import com.nuvio.app.tv.tvRowAction
+import com.nuvio.app.tv.rememberTvRowFocus
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.ui.focus.FocusRequester
@@ -232,6 +236,7 @@ fun LiveTvEpgGuideSheet(
     }
 
     NuvioModalBottomSheet(
+        modifier = Modifier.tvFocusGroupOnAppear(asFallback = true),
         onDismissRequest = dismiss,
         sheetState = sheetState,
     ) {
@@ -401,6 +406,7 @@ private fun LiveTvEpgProgramRow(
     val isLive = program.isAiringAt(nowMillis)
     var expanded by rememberSaveable(program.startMillis, program.title) { mutableStateOf(false) }
     val hasDescription = !program.description.isNullOrBlank()
+    val rowFocus = rememberTvRowFocus()
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -411,7 +417,16 @@ private fun LiveTvEpgProgramRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (hasDescription) Modifier.clickable { expanded = !expanded } else Modifier)
+                .then(
+                    when {
+                        hasDescription -> Modifier
+                            .tvRowWithActions(rowFocus, hasActions = onRecordClick != null)
+                            .clickable { expanded = !expanded }
+                        // TV: a row with nothing to press still takes the focus, or the guide could not scroll.
+                        onRecordClick == null -> Modifier.sportsTvStop()
+                        else -> Modifier
+                    },
+                )
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -462,6 +477,7 @@ private fun LiveTvEpgProgramRow(
                         tint = if (isRecorded) LiveTvLiveRed else tokens.colors.textMuted,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
+                            .then(if (hasDescription) Modifier.tvRowAction(rowFocus) else Modifier)
                             .clickable(onClick = onRecordClick)
                             .padding(6.dp)
                             .size(18.dp),

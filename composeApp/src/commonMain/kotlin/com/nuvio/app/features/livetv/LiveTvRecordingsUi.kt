@@ -1,5 +1,9 @@
 package com.nuvio.app.features.livetv
 
+import com.nuvio.app.tv.tvNotFocusable
+import com.nuvio.app.tv.tvRowWithActions
+import com.nuvio.app.tv.tvRowAction
+import com.nuvio.app.tv.rememberTvRowFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -128,10 +132,12 @@ private fun LiveTvRecordingCard(
 ) {
     val tokens = MaterialTheme.nuvio
     val isRecording = recording.status == LiveTvRecordingStatus.Recording
+    val rowFocus = rememberTvRowFocus()
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 4.dp)
+            .tvRowWithActions(rowFocus, hasActions = recording.status == LiveTvRecordingStatus.Completed),
         onClick = onPlay,
         enabled = recording.status == LiveTvRecordingStatus.Completed,
         color = tokens.colors.surface,
@@ -226,11 +232,14 @@ private fun LiveTvRecordingCard(
                     RecordingAction(
                         icon = Icons.Rounded.PlayArrow,
                         description = stringResource(Res.string.live_tv_recordings_action_play),
+                        // TV: OK on the row already plays the recording.
+                        modifier = Modifier.tvNotFocusable(),
                         onClick = onPlay,
                     )
                     RecordingAction(
                         icon = Icons.Rounded.Delete,
                         description = stringResource(Res.string.live_tv_recordings_action_delete),
+                        modifier = Modifier.tvRowAction(rowFocus),
                         onClick = { LiveTvRecordingsRepository.delete(recording.id) },
                     )
                 }
@@ -246,13 +255,13 @@ private fun LiveTvRecordingCard(
 }
 
 @Composable
-private fun RecordingAction(icon: ImageVector, description: String, onClick: () -> Unit) {
+private fun RecordingAction(icon: ImageVector, description: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val tokens = MaterialTheme.nuvio
     Icon(
         imageVector = icon,
         contentDescription = description,
         tint = tokens.colors.textSecondary,
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(8.dp)

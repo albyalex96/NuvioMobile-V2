@@ -1,5 +1,13 @@
 package com.nuvio.app.features.livetv
 
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.FocusDirection
+import com.nuvio.app.tv.tvLongPressKeys
+import com.nuvio.app.tv.tvFocusGroupOnAppear
+import com.nuvio.app.tv.tvRowWithActions
+import com.nuvio.app.tv.tvRowAction
+import com.nuvio.app.tv.rememberTvRowFocus
+import com.nuvio.app.tv.LocalTvShell
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -230,7 +238,11 @@ private fun SportsEventSheet(
         onVideo = { video -> open(video.id, { videoPlayback(video) }, playVod) },
     )
 
-    NuvioModalBottomSheet(onDismissRequest = { dismissThen {} }, sheetState = sheetState) {
+    NuvioModalBottomSheet(
+        modifier = Modifier.tvFocusGroupOnAppear(asFallback = true),
+        onDismissRequest = { dismissThen {} },
+        sheetState = sheetState,
+    ) {
         Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         SportsSheetHeader(
             event = event,
@@ -243,6 +255,7 @@ private fun SportsEventSheet(
             SportsSheetTabs(
                 tabs = tabs,
                 selected = tab,
+                focusOnAppear = true,
                 onSelect = { selected ->
                     tab = selected
                     if (selected == LiveTvSportsSheetTab.Watch) hasOpenedWatch = true
@@ -630,6 +643,8 @@ private fun SportsAddonCard(
 ) {
     val tokens = MaterialTheme.nuvio
     var showAll by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val isTv = LocalTvShell.current != null
     val choices = remember(source, onlyHd) {
         if (onlyHd) source.choices.filter { isHd(it.quality) } else source.choices
     }
@@ -651,7 +666,13 @@ private fun SportsAddonCard(
             SportsRowDivider()
             Text(
                 text = stringResource(Res.string.live_tv_sports_hub_show_all_streams, choices.size),
-                modifier = Modifier.fillMaxWidth().clickable { showAll = true }.padding(horizontal = 16.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth()
+                    .clickable {
+                        // TV: the button goes away, the focus stays on the row above it.
+                        if (isTv) focusManager.moveFocus(FocusDirection.Up)
+                        showAll = true
+                    }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 style = MaterialTheme.typography.labelLarge,
                 color = tokens.colors.accent,
                 fontWeight = FontWeight.SemiBold,
@@ -807,10 +828,13 @@ private fun SportsSourceRow(
     onOthersClick: () -> Unit = {},
 ) {
     val tokens = MaterialTheme.nuvio
+    val rowFocus = rememberTvRowFocus()
     SportsRowDivider()
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .tvLongPressKeys(onClick = onClick, onLongClick = onLongClick)
+            .tvRowWithActions(rowFocus, hasActions = otherCount > 0)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .heightIn(min = if (isNested) 48.dp else 58.dp)
             .padding(start = if (isNested) 32.dp else 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
@@ -843,6 +867,7 @@ private fun SportsSourceRow(
                 modifier = Modifier
                     .clip(tokens.shapes.chip)
                     .background(tokens.colors.overlaySelected)
+                    .tvRowAction(rowFocus)
                     .clickable(onClick = onOthersClick)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.labelMedium,

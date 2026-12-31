@@ -38,17 +38,21 @@ fun Modifier.tvLongPressKeys(onClick: (() -> Unit)?, onLongClick: (() -> Unit)?)
     val currentOnLongClick by rememberUpdatedState(onLongClick)
     val scope = rememberCoroutineScope()
     var pressed by remember { mutableStateOf(false) }
+    // A button inside the card has the focus: OK is its own.
+    var innerFocused by remember { mutableStateOf(false) }
     var longPressFired by remember { mutableStateOf(false) }
     var longPressJob by remember { mutableStateOf<Job?>(null) }
     return this
         .onFocusChanged { state ->
-            if (!state.hasFocus) {
+            innerFocused = state.hasFocus && !state.isFocused
+            if (!state.isFocused) {
                 longPressJob?.cancel()
                 pressed = false
             }
         }
         .onPreviewKeyEvent { event ->
             when {
+                innerFocused && event.key in ConfirmKeys -> false
                 event.key == Key.Menu -> {
                     if (event.type == KeyEventType.KeyDown) {
                         log.d { "Menu key: card options" }

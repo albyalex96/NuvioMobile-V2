@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv
 
+import com.nuvio.app.tv.tvFocusGroupOnAppear
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -525,6 +526,7 @@ internal fun LiveTvSeriesSheet(
     }
 
     NuvioModalBottomSheet(
+        modifier = Modifier.tvFocusGroupOnAppear(asFallback = true),
         onDismissRequest = dismiss,
         sheetState = sheetState,
     ) {

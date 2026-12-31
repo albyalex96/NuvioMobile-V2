@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv
 
+import com.nuvio.app.tv.tvFocusGroupOnAppear
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -253,6 +254,7 @@ private fun LiveTvCategoryOptionsSheet(
 ) {
     val tokens = MaterialTheme.nuvio
     NuvioModalBottomSheet(
+        modifier = Modifier.tvFocusGroupOnAppear(asFallback = true),
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {

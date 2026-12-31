@@ -1,5 +1,9 @@
 package com.nuvio.app.features.livetv
 
+import com.nuvio.app.tv.tvRowWithActions
+import com.nuvio.app.tv.tvRowAction
+import com.nuvio.app.tv.rememberTvRowFocus
+import com.nuvio.app.tv.TvRowFocus
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -401,10 +405,13 @@ internal fun SportsEventRow(
     onClick: () -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
+    val hasActions = actions.canRemind(event) || actions.canRecord(event)
+    val rowFocus = rememberTvRowFocus()
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .liveTvCardSegment(isFirst = false, isLast = isLast)
+            .tvRowWithActions(rowFocus, hasActions = hasActions)
             .clickable(onClick = onClick),
     ) {
         Box(Modifier.fillMaxWidth().height(SportsDivider).background(tokens.colors.borderSubtle))
@@ -446,8 +453,10 @@ internal fun SportsEventRow(
             }
             Box(Modifier.width(SportsDivider).height(44.dp).background(tokens.colors.borderSubtle))
             SportsRowStatus(event = event, hasSources = hasSources, hideScores = hideScores, nowMillis = nowMillis)
-            if (actions.canRemind(event) || actions.canRecord(event)) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) { SportsGameActionIcons(event = event, actions = actions) }
+            if (hasActions) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    SportsGameActionIcons(event = event, actions = actions, rowFocus = rowFocus)
+                }
             }
         }
     }
@@ -517,7 +526,12 @@ internal class LiveTvSportsGameActions(
 }
 
 @Composable
-internal fun SportsGameActionIcons(event: LiveTvSportsEvent, actions: LiveTvSportsGameActions) {
+internal fun SportsGameActionIcons(
+    event: LiveTvSportsEvent,
+    actions: LiveTvSportsGameActions,
+    /** The clickable row that contains the icons, if any. */
+    rowFocus: TvRowFocus? = null,
+) {
     val tokens = MaterialTheme.nuvio
     if (actions.canRemind(event)) {
         val isSet = event.key in actions.reminderKeys.orEmpty()
@@ -529,6 +543,7 @@ internal fun SportsGameActionIcons(event: LiveTvSportsEvent, actions: LiveTvSpor
             tint = if (isSet) tokens.colors.accent else tokens.colors.textMuted,
             modifier = Modifier
                 .clip(CircleShape)
+                .then(if (rowFocus != null) Modifier.tvRowAction(rowFocus) else Modifier)
                 .clickable { actions.onReminderToggle(event) }
                 .padding(6.dp)
                 .size(20.dp),
@@ -541,6 +556,9 @@ internal fun SportsGameActionIcons(event: LiveTvSportsEvent, actions: LiveTvSpor
             tint = LiveTvLiveRed,
             modifier = Modifier
                 .clip(CircleShape)
+                .then(
+                    if (rowFocus != null) Modifier.tvRowAction(rowFocus, isFirst = !actions.canRemind(event)) else Modifier,
+                )
                 .clickable { actions.onRecord?.invoke(event) }
                 .padding(8.dp)
                 .size(16.dp),

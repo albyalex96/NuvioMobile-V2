@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv
 
+import com.nuvio.app.tv.tvFocusOnAppear
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -92,8 +93,11 @@ internal fun SportsSheetTabs(
     tabs: List<LiveTvSportsSheetTab>,
     selected: LiveTvSportsSheetTab,
     onSelect: (LiveTvSportsSheetTab) -> Unit,
+    /** TV: the tab shown first takes the focus when the tabs appear. */
+    focusOnAppear: Boolean = false,
 ) {
     val tokens = MaterialTheme.nuvio
+    val firstSelected = remember { selected }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -122,6 +126,7 @@ internal fun SportsSheetTabs(
                             else -> Color.Transparent
                         },
                     )
+                    .then(if (focusOnAppear && tab == firstSelected) Modifier.tvFocusOnAppear() else Modifier)
                     .clickable { onSelect(tab) }
                     .heightIn(min = 44.dp)
                     .padding(horizontal = 6.dp),
@@ -695,8 +700,9 @@ private fun SportsTableNotes(group: LiveTvSportsTableGroup) {
     val notes = remember(group) {
         group.rows.mapNotNull { row -> row.note?.let { note -> row.noteColor?.let { it to note } } }.distinct()
     }
+    if (notes.isEmpty()) return
     Column(
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().sportsTvStop().padding(horizontal = 8.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         notes.forEach { (color, note) ->

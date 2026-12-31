@@ -1,5 +1,9 @@
 package com.nuvio.app.features.livetv
 
+import nuvio.composeapp.generated.resources.live_tv_channel_menu_remove_favorite
+import nuvio.composeapp.generated.resources.live_tv_channel_menu_add_favorite
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -69,7 +73,9 @@ internal fun Modifier.liveTvSecondaryClick(onSecondaryClick: () -> Unit): Modifi
 @Composable
 internal fun LiveTvChannelMenuSheet(
     channel: LiveTvChannel,
+    isFavorite: Boolean,
     onDismiss: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onShowEpg: () -> Unit,
     onCopyLink: () -> Unit,
     onOpenExternal: () -> Unit,
@@ -119,6 +125,13 @@ internal fun LiveTvChannelMenuSheet(
                 title = stringResource(Res.string.live_tv_channel_menu_show_epg),
                 modifier = Modifier.focusRequester(firstFocus),
                 onClick = { dismissAfter(onShowEpg) },
+            )
+            NuvioBottomSheetActionRow(
+                icon = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                title = stringResource(
+                    if (isFavorite) Res.string.live_tv_channel_menu_remove_favorite else Res.string.live_tv_channel_menu_add_favorite,
+                ),
+                onClick = { dismissAfter(onToggleFavorite) },
             )
             NuvioBottomSheetActionRow(
                 icon = Icons.Rounded.ContentCopy,

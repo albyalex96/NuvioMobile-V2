@@ -1,5 +1,8 @@
 package com.nuvio.app.features.livetv
 
+import com.nuvio.app.tv.tvRowWithActions
+import com.nuvio.app.tv.tvRowAction
+import com.nuvio.app.tv.rememberTvRowFocus
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Visibility
 import nuvio.composeapp.generated.resources.live_tv_sports_hub_pick_teams
@@ -796,7 +799,9 @@ fun LiveTvScreen(
             if (menuChannel != null) {
                 LiveTvChannelMenuSheet(
                     channel = menuChannel,
+                    isFavorite = menuChannel.id in uiState.favoriteChannelIds,
                     onDismiss = { menuChannelId = null },
+                    onToggleFavorite = { LiveTvRepository.toggleFavoriteChannel(menuChannel.id) },
                     onShowEpg = { guideChannelId = menuChannel.id },
                     onCopyLink = {
                         coroutineScope.launch {
@@ -1316,12 +1321,14 @@ private fun LiveTvChannelCard(
     onLongClick: (() -> Unit)? = null,
 ) {
     val tokens = MaterialTheme.nuvio
+    val rowFocus = rememberTvRowFocus()
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .clip(tokens.shapes.compactCard)
             .then(if (onLongClick != null) Modifier.liveTvSecondaryClick(onLongClick) else Modifier)
             .tvLongPressKeys(onClick = onPlayClick, onLongClick = onLongClick)
+            .tvRowWithActions(rowFocus)
             .combinedClickable(onClick = onPlayClick, onLongClick = onLongClick),
         color = tokens.colors.surface,
         shape = tokens.shapes.compactCard,
@@ -1353,7 +1360,7 @@ private fun LiveTvChannelCard(
                     )
                 }
             }
-            IconButton(onClick = onFavoriteClick) {
+            IconButton(onClick = onFavoriteClick, modifier = Modifier.tvRowAction(rowFocus)) {
                 Icon(
                     imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     contentDescription = null,
@@ -1365,6 +1372,8 @@ private fun LiveTvChannelCard(
                     .size(40.dp)
                     .clip(tokens.shapes.avatar)
                     .background(tokens.colors.overlaySelected)
+                    // TV: OK on the row already plays the channel.
+                    .tvNotFocusable()
                     .clickable(onClick = onPlayClick),
                 contentAlignment = Alignment.Center,
             ) {

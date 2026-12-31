@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv
 
+import com.nuvio.app.tv.tvFocusGroupOnAppear
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -512,6 +513,7 @@ internal fun SportsTeamPickerSheet(follows: LiveTvSportsFollowState, onDismiss: 
     }
 
     NuvioModalBottomSheet(
+        modifier = Modifier.tvFocusGroupOnAppear(asFallback = true),
         fullHeight = true,
         onDismissRequest = {
             coroutineScope.launch { dismissNuvioBottomSheet(sheetState = sheetState, onDismiss = onDismiss) }

@@ -152,4 +152,6 @@
     <string name="live_tv_channel_link_copied">Link copiato</string>
     <string name="live_tv_private_notice">Guardi in privato: il canale non verrà salvato come ultimo visto</string>
     <string name="live_tv_player_guide">Guida</string>
+    <string name="live_tv_channel_menu_add_favorite">Aggiungi ai preferiti</string>
+    <string name="live_tv_channel_menu_remove_favorite">Rimuovi dai preferiti</string>
 </resources>
